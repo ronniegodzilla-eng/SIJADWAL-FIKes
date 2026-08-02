@@ -50,6 +50,8 @@ export default function UsersPeriode({
   const [loading, setLoading] = useState(firebaseMode);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<ApiUser | null>(null);
+  const [notice, setNotice] = useState("");
 
   const api = useCallback(
     async (path: string, method: string, body?: unknown) => {
@@ -141,6 +143,32 @@ export default function UsersPeriode({
             )}
           </div>
 
+          {notice && (
+            <div
+              style={{
+                margin: "12px 18px 0",
+                padding: "10px 12px",
+                background: "#E6F3EB",
+                border: "1px solid #C4E2CE",
+                borderRadius: 8,
+                fontSize: 12,
+                color: "#0F5D2C",
+                lineHeight: 1.5,
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 10,
+              }}
+            >
+              <span>{notice}</span>
+              <span
+                onClick={() => setNotice("")}
+                style={{ cursor: "pointer", fontWeight: 700, flexShrink: 0 }}
+              >
+                ×
+              </span>
+            </div>
+          )}
+
           {showForm && <CreateForm catalog={catalog} api={api} onDone={() => { setShowForm(false); load(); }} />}
 
           {!firebaseMode ? (
@@ -196,9 +224,25 @@ export default function UsersPeriode({
                     <span style={roleBadge(u.peran)}>{u.peran === "admin" ? "Admin" : "Petugas"}</span>
                   </div>
                   <div style={{ fontWeight: 600, color: "#5E6B62" }}>
-                    {u.prodiId ? prodiById(catalog, u.prodiId)?.kode ?? u.prodiId : "—"}
+                    {!u.prodiId ? (
+                      "—"
+                    ) : prodiById(catalog, u.prodiId) ? (
+                      prodiById(catalog, u.prodiId)!.kode
+                    ) : (
+                      // Prodi sudah tidak ada (mis. terhapus/kode berubah) —
+                      // petugas ini tidak akan bisa memilih apa pun di form.
+                      <span
+                        title={`Prodi "${u.prodiId}" tidak ditemukan. Klik Edit untuk memindahkan ke prodi yang ada.`}
+                        style={{ color: "#C4363B", fontWeight: 700 }}
+                      >
+                        ⚠ {u.prodiId}
+                      </span>
+                    )}
                   </div>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                    <HoverBox onClick={() => setEditing(u)} style={miniBtn("#E6F3EB", "#0F5D2C", "#C4E2CE")} hoverStyle={{ background: "#D8ECE0" }}>
+                      Edit
+                    </HoverBox>
                     <HoverBox onClick={() => resetPassword(u)} style={miniBtn("#E6F3EB", "#0F5D2C", "#C4E2CE")} hoverStyle={{ background: "#D8ECE0" }}>
                       Reset PW
                     </HoverBox>
@@ -226,6 +270,20 @@ export default function UsersPeriode({
 
       {/* Periode */}
       <PeriodePanel periode={periode} firebaseMode={firebaseMode} api={api} />
+
+      {editing && (
+        <EditUserModal
+          user={editing}
+          catalog={catalog}
+          api={api}
+          onClose={() => setEditing(null)}
+          onSaved={(pesan) => {
+            setEditing(null);
+            setNotice(pesan);
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -510,6 +568,212 @@ function SeedTable({ catalog, seedUsers }: { catalog: Catalog; seedUsers: AppUse
         </div>
       ))}
     </>
+  );
+}
+
+// ── Modal edit pengguna (nama, peran, prodi) ────────────────────────
+function EditUserModal({
+  user,
+  catalog,
+  api,
+  onClose,
+  onSaved,
+}: {
+  user: ApiUser;
+  catalog: Catalog;
+  api: (p: string, m: string, b?: unknown) => Promise<any>;
+  onClose: () => void;
+  onSaved: (pesan: string) => void;
+}) {
+  const [nama, setNama] = useState(user.nama);
+  const [peran, setPeran] = useState<"admin" | "petugas">(user.peran);
+  const [prodiId, setProdiId] = useState(
+    user.prodiId ?? catalog.prodi[0]?.id ?? ""
+  );
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const pindahProdi =
+    user.peran === "petugas" && peran === "petugas" && prodiId !== user.prodiId;
+  const gantiPeran = peran !== user.peran;
+
+  async function submit() {
+    setErr("");
+    setBusy(true);
+    try {
+      const res = await api(`/api/users/${user.uid}`, "PATCH", {
+        nama,
+        peran,
+        prodiId: peran === "petugas" ? prodiId : null,
+      });
+      onSaved(
+        res.perluLoginUlang
+          ? `Perubahan disimpan. Sesi ${user.email} diakhiri — pengguna harus masuk kembali agar hak akses barunya berlaku.`
+          : `Perubahan untuk ${user.email} disimpan.`
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal menyimpan perubahan.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 70,
+        background: "rgba(15,40,25,.42)",
+        display: "flex",
+        alignItems: "flex-start",
+        justifyContent: "center",
+        padding: "60px 20px",
+        overflow: "auto",
+        animation: "sjOverlay .15s ease",
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: "100%",
+          maxWidth: 420,
+          background: "#fff",
+          borderRadius: 16,
+          boxShadow: "0 24px 60px rgba(0,0,0,.28)",
+          animation: "sjPanel .2s ease",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            padding: "18px 22px",
+            borderBottom: "1px solid #E9EDEA",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <div style={{ fontSize: 16, fontWeight: 800 }}>Edit Pengguna</div>
+          <HoverBox
+            onClick={onClose}
+            style={{ cursor: "pointer", color: "#9AA69E", display: "flex" }}
+            hoverStyle={{ color: "#17251C" }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </HoverBox>
+        </div>
+
+        <div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: 14 }}>
+          <div>
+            <label style={labelStyle}>
+              Email{" "}
+              <span style={{ color: "#9AA69E", fontWeight: 500 }}>
+                (tidak dapat diubah)
+              </span>
+            </label>
+            <input
+              value={user.email ?? ""}
+              disabled
+              style={{ ...fieldStyle, background: "#F1F4F2", color: "#6B776F" }}
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>Nama lengkap</label>
+            <input value={nama} onChange={(e) => setNama(e.target.value)} style={fieldStyle} />
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div>
+              <label style={labelStyle}>Peran</label>
+              <select
+                value={peran}
+                onChange={(e) => setPeran(e.target.value as "admin" | "petugas")}
+                style={{ ...fieldStyle, cursor: "pointer" }}
+              >
+                <option value="petugas">Petugas</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            {peran === "petugas" && (
+              <div>
+                <label style={labelStyle}>Prodi</label>
+                <select
+                  value={prodiId}
+                  onChange={(e) => setProdiId(e.target.value)}
+                  style={{ ...fieldStyle, cursor: "pointer" }}
+                >
+                  {catalog.prodi.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.kode}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {(pindahProdi || gantiPeran) && (
+            <div
+              style={{
+                padding: "10px 12px",
+                background: "#FBF3E0",
+                border: "1px solid #ECDCB0",
+                borderRadius: 8,
+                fontSize: 11.5,
+                color: "#7A5B12",
+                lineHeight: 1.5,
+              }}
+            >
+              {pindahProdi && (
+                <>
+                  Petugas dipindahkan ke prodi{" "}
+                  <b>{prodiById(catalog, prodiId)?.kode ?? prodiId}</b>. Jadwal
+                  yang sudah dibuat tidak ikut berpindah — jadwal tetap milik
+                  prodinya masing-masing.
+                  <br />
+                </>
+              )}
+              Sesi pengguna akan diakhiri; ia harus masuk kembali agar hak akses
+              barunya berlaku.
+            </div>
+          )}
+
+          {err && <div style={{ color: "#C4363B", fontSize: 12.5, fontWeight: 600 }}>{err}</div>}
+        </div>
+
+        <div style={{ padding: "0 22px 20px", display: "flex", gap: 8 }}>
+          <HoverBox
+            as="button"
+            onClick={submit}
+            disabled={busy}
+            style={{ ...btnGreen, flex: 1, textAlign: "center", padding: "11px", opacity: busy ? 0.7 : 1 }}
+            hoverStyle={{ background: "#167C3C" }}
+          >
+            {busy ? "Menyimpan…" : "Simpan Perubahan"}
+          </HoverBox>
+          <HoverBox
+            as="button"
+            onClick={onClose}
+            style={{
+              padding: "11px 16px",
+              background: "#fff",
+              color: "#5E6B62",
+              border: "1px solid #DDE4DF",
+              borderRadius: 9,
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+            hoverStyle={{ background: "#F1F4F2" }}
+          >
+            Batal
+          </HoverBox>
+        </div>
+      </div>
+    </div>
   );
 }
 
