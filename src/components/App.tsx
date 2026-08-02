@@ -453,7 +453,13 @@ export default function App() {
             />
           )}
           {screen === "slot" && (
-            <CariSlot catalog={data.catalog} jadwal={data.jadwal} onUseSlot={useSlot} />
+            <CariSlot
+              catalog={data.catalog}
+              jadwal={data.jadwal}
+              isAdmin={isAdmin}
+              myProdi={myProdi}
+              onUseSlot={useSlot}
+            />
           )}
           {screen === "rekap" && <RekapBeban catalog={data.catalog} jadwal={data.jadwal} />}
           {screen === "master" && (

@@ -10,6 +10,14 @@ import { segStyle } from "@/lib/ui";
 import { HoverBox } from "./primitives";
 import { Combobox } from "./Combobox";
 import { DosenPicker } from "./DosenPicker";
+import { ProdiSemesterPicker } from "./ProdiSemesterPicker";
+import {
+  prodiOptionsFor,
+  semesterListFor,
+  mkOptionsFor,
+  kelasOptionsFor,
+  type SemFilter,
+} from "@/lib/mkFilter";
 
 interface Props {
   catalog: Catalog;
@@ -67,33 +75,13 @@ export default function FormJadwal(p: Props) {
     (hasWarning && !overrideChecked) ||
     !val.complete;
 
-  // Prodi yang boleh dipilih: admin bebas, petugas terkunci ke prodinya.
-  const prodiOptions = p.catalog.prodi
-    .filter((x) => p.isAdmin || x.id === p.myProdi)
-    .map((x) => ({ value: x.id, label: `${x.kode} — ${x.nama}` }));
-
-  // Daftar semester diambil dari data MK prodi terpilih (bukan angka tetap).
-  const semesterList = Array.from(
-    new Set(
-      p.catalog.mk
-        .filter((m) => m.prodiId === filterProdiId && m.aktif !== false)
-        .map((m) => m.sem)
-    )
-  ).sort((a, b) => a - b);
+  const prodiOptions = prodiOptionsFor(p.catalog, p.isAdmin, p.myProdi);
+  const semesterList = semesterListFor(p.catalog, filterProdiId);
+  const mkOptions = mkOptionsFor(p.catalog, filterProdiId, filterSem, form.mataKuliahId);
+  const kelasOptions = kelasOptionsFor(p.catalog, filterProdiId, filterSem, form.kelasId);
 
   // Data nonaktif disembunyikan, kecuali yang sedang terpilih (agar entri lama
   // tetap utuh saat diedit).
-  const mkOptions = p.catalog.mk
-    .filter((m) => m.prodiId === filterProdiId)
-    .filter((m) => filterSem === "" || m.sem === filterSem)
-    .filter((m) => m.aktif !== false || m.id === form.mataKuliahId)
-    .map((m) => ({ value: m.id, label: `${m.kode} · ${m.nama} (${m.sks} SKS)` }));
-
-  const kelasOptions = p.catalog.kelas
-    .filter((k) => k.prodiId === filterProdiId)
-    .filter((k) => k.aktif !== false || k.id === form.kelasId)
-    .map((k) => ({ value: k.id, label: k.nama }));
-
   const dosenOptions = p.catalog.dosen.filter(
     (d) => d.aktif !== false || form.dosenIds.includes(d.id)
   );
@@ -107,11 +95,15 @@ export default function FormJadwal(p: Props) {
     setFilterSem("");
     upd({ mataKuliahId: "", kelasId: "" });
   }
-  /** Ganti semester → kosongkan MK bila tak lagi cocok dengan filter. */
-  function changeSem(raw: string) {
-    const s = raw === "" ? "" : Number(raw);
+  /** Ganti semester → kosongkan pilihan yang tak lagi cocok dengan filter. */
+  function changeSem(s: SemFilter) {
     setFilterSem(s);
-    if (s !== "" && mkSel && mkSel.sem !== s) upd({ mataKuliahId: "" });
+    if (s === "") return;
+    const kelasSel = p.catalog.kelas.find((k) => k.id === form.kelasId);
+    upd({
+      ...(mkSel && mkSel.sem !== s ? { mataKuliahId: "" } : {}),
+      ...(kelasSel && kelasSel.sem !== s ? { kelasId: "" } : {}),
+    });
   }
 
   function save() {
@@ -203,34 +195,16 @@ export default function FormJadwal(p: Props) {
               borderRight: "1px solid #EEF1EF",
             }}
           >
-            {/* Penyaring daftar mata kuliah — tidak ikut disimpan */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-              <div>
-                <label style={labelStyle}>Prodi</label>
-                <Combobox
-                  value={filterProdiId}
-                  options={prodiOptions}
-                  onChange={changeProdi}
-                  placeholder="— pilih prodi —"
-                  disabled={!p.isAdmin}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>Semester</label>
-                <select
-                  value={filterSem}
-                  onChange={(e) => changeSem(e.target.value)}
-                  style={selStyle}
-                >
-                  <option value="">— Semua semester —</option>
-                  {semesterList.map((s) => (
-                    <option key={s} value={s}>
-                      Semester {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            {/* Penyaring daftar mata kuliah & kelas — tidak ikut disimpan */}
+            <ProdiSemesterPicker
+              prodiOptions={prodiOptions}
+              prodiId={filterProdiId}
+              onProdiChange={changeProdi}
+              semesterList={semesterList}
+              sem={filterSem}
+              onSemChange={changeSem}
+              prodiLocked={!p.isAdmin}
+            />
 
             <div>
               <label style={labelStyle}>
@@ -249,7 +223,12 @@ export default function FormJadwal(p: Props) {
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
-                <label style={labelStyle}>Kelas / rombel</label>
+                <label style={labelStyle}>
+                  Kelas / rombel{" "}
+                  <span style={{ color: "#9AA69E", fontWeight: 500 }}>
+                    ({kelasOptions.length})
+                  </span>
+                </label>
                 <Combobox
                   value={form.kelasId}
                   options={kelasOptions}

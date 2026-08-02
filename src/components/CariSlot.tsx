@@ -8,10 +8,20 @@ import { cariSlot, type SlotResult } from "@/lib/slot";
 import { HoverBox } from "./primitives";
 import { Combobox } from "./Combobox";
 import { DosenPicker } from "./DosenPicker";
+import { ProdiSemesterPicker } from "./ProdiSemesterPicker";
+import {
+  prodiOptionsFor,
+  semesterListFor,
+  mkOptionsFor,
+  kelasOptionsFor,
+  type SemFilter,
+} from "@/lib/mkFilter";
 
 interface Props {
   catalog: Catalog;
   jadwal: Jadwal[];
+  isAdmin: boolean;
+  myProdi: string | null;
   onUseSlot: (form: FormDraft) => void;
 }
 
@@ -29,14 +39,44 @@ const cardStyle: CSSProperties = {
   padding: 20,
 };
 
-export default function CariSlot({ catalog, jadwal, onUseSlot }: Props) {
+export default function CariSlot({ catalog, jadwal, isAdmin, myProdi, onUseSlot }: Props) {
   const [mataKuliahId, setMk] = useState("");
   const [kelasId, setKelas] = useState("");
   const [dosenIds, setDosenIds] = useState<string[]>([]);
   const [result, setResult] = useState<SlotResult | null>(null);
 
+  // Penyaring daftar MK & kelas (tidak ikut dikirim ke pencarian slot).
+  const [filterProdiId, setFilterProdiId] = useState<string>(
+    myProdi ?? catalog.prodi[0]?.id ?? ""
+  );
+  const [filterSem, setFilterSem] = useState<SemFilter>("");
+
   const mkSel = mkById(catalog, mataKuliahId);
-  const kelasOptions = catalog.kelas.filter((k) => !mkSel || k.prodiId === mkSel.prodiId);
+  const prodiOptions = prodiOptionsFor(catalog, isAdmin, myProdi);
+  const semesterList = semesterListFor(catalog, filterProdiId);
+  const mkOptions = mkOptionsFor(catalog, filterProdiId, filterSem, mataKuliahId);
+  const kelasOptions = kelasOptionsFor(catalog, filterProdiId, filterSem, kelasId);
+  const dosenOptions = catalog.dosen.filter(
+    (d) => d.aktif !== false || dosenIds.includes(d.id)
+  );
+
+  /** Ganti prodi → kosongkan MK & kelas (keduanya milik prodi lama). */
+  function changeProdi(v: string) {
+    setFilterProdiId(v);
+    setFilterSem("");
+    setMk("");
+    setKelas("");
+    setResult(null);
+  }
+  /** Ganti semester → kosongkan pilihan yang tak lagi cocok. */
+  function changeSem(s: SemFilter) {
+    setFilterSem(s);
+    setResult(null);
+    if (s === "") return;
+    if (mkSel && mkSel.sem !== s) setMk("");
+    const kelasSel = catalog.kelas.find((k) => k.id === kelasId);
+    if (kelasSel && kelasSel.sem !== s) setKelas("");
+  }
 
   function run() {
     setResult(
@@ -52,28 +92,47 @@ export default function CariSlot({ catalog, jadwal, onUseSlot }: Props) {
           Slot lolos aturan bentrok dosen, kelas &amp; ruangan (C1–C3).
         </div>
 
-        <label style={labelStyle}>Mata kuliah</label>
+        <div style={{ marginBottom: 16 }}>
+          <ProdiSemesterPicker
+            prodiOptions={prodiOptions}
+            prodiId={filterProdiId}
+            onProdiChange={changeProdi}
+            semesterList={semesterList}
+            sem={filterSem}
+            onSemChange={changeSem}
+            prodiLocked={!isAdmin}
+            stack
+          />
+        </div>
+
+        <label style={labelStyle}>
+          Mata kuliah{" "}
+          <span style={{ color: "#9AA69E", fontWeight: 500 }}>
+            ({mkOptions.length} tersedia)
+          </span>
+        </label>
         <div style={{ marginBottom: 16 }}>
           <Combobox
             value={mataKuliahId}
-            options={catalog.mk.map((m) => ({
-              value: m.id,
-              label: `${m.kode} · ${m.nama} (${m.sks} SKS)`,
-            }))}
+            options={mkOptions}
             onChange={(v) => {
               setMk(v);
-              setKelas("");
               setResult(null);
             }}
             placeholder="— pilih mata kuliah —"
           />
         </div>
 
-        <label style={labelStyle}>Kelas / rombel</label>
+        <label style={labelStyle}>
+          Kelas / rombel{" "}
+          <span style={{ color: "#9AA69E", fontWeight: 500 }}>
+            ({kelasOptions.length})
+          </span>
+        </label>
         <div style={{ marginBottom: 16 }}>
           <Combobox
             value={kelasId}
-            options={kelasOptions.map((k) => ({ value: k.id, label: k.nama }))}
+            options={kelasOptions}
             onChange={(v) => {
               setKelas(v);
               setResult(null);
@@ -85,7 +144,7 @@ export default function CariSlot({ catalog, jadwal, onUseSlot }: Props) {
         <label style={labelStyle}>Dosen (bisa lebih dari satu)</label>
         <div style={{ marginBottom: 16 }}>
           <DosenPicker
-            dosen={catalog.dosen}
+            dosen={dosenOptions}
             selectedIds={dosenIds}
             onChange={(ids) => {
               setDosenIds(ids);
