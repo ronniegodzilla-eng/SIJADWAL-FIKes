@@ -244,7 +244,23 @@ export default function Login({
               dari bilah atas setelah masuk.
             </div>
           )}
-          <Footer style={{ marginTop: 26 }} />
+          <div
+            style={{
+              marginTop: 22,
+              paddingTop: 18,
+              borderTop: "1px solid #EEF1EF",
+              textAlign: "center",
+              fontSize: 12.5,
+              color: "#5E6B62",
+            }}
+          >
+            Mahasiswa &amp; dosen:{" "}
+            <a href="/jadwal" style={{ fontWeight: 700 }}>
+              lihat jadwal kuliah
+            </a>{" "}
+            tanpa perlu masuk.
+          </div>
+          <Footer style={{ marginTop: 20 }} />
         </div>
       </div>
     </div>
