@@ -54,24 +54,13 @@ export default function App() {
   const [editId, setEditId] = useState<string | null>(null);
   const [showChangePw, setShowChangePw] = useState(false);
 
-  if (!authState.ready && authState.firebaseEnabled) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#6B776F",
-          fontSize: 14,
-        }}
-      >
-        Memuat…
-      </div>
-    );
-  }
+  if (!authState.ready && authState.firebaseEnabled) return <LayarMemuat />;
   if (!authState.authed)
     return <Login onSubmit={authState.login} firebaseEnabled={authState.firebaseEnabled} />;
+  // Tunggu data sungguhan tiba sebelum apa pun ditampilkan — mencegah data
+  // sempat terlihat lalu berubah, dan mencegah validasi bentrok berjalan
+  // terhadap data yang belum lengkap.
+  if (!data.ready) return <LayarMemuat pesan="Memuat data jadwal…" />;
 
   const firebaseMode = authState.firebaseEnabled;
   // Mode Firebase: peran dari custom claims. Mode demo: dari sakelar bilah atas.
@@ -512,6 +501,23 @@ export default function App() {
           onClose={() => setShowChangePw(false)}
         />
       )}
+    </div>
+  );
+}
+
+function LayarMemuat({ pesan = "Memuat…" }: { pesan?: string }) {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: "#6B776F",
+        fontSize: 14,
+      }}
+    >
+      {pesan}
     </div>
   );
 }

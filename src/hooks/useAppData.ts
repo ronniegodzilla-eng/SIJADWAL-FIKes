@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Jadwal,
   JadwalRaw,
@@ -45,31 +45,51 @@ import { firebaseEnabled, db } from "@/lib/firebase";
  * @param authed        true bila pengguna sudah login (memicu subscribe Firestore)
  * @param viewPeriodeId periode yang jadwalnya ditampilkan (default: periode aktif)
  */
+/** Koleksi master yang harus tiba sebelum aplikasi boleh dipakai. */
+const KOLEKSI_MASTER = ["prodi", "dosen", "ruangan", "mataKuliah", "kelas", "periode"];
+
 export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
-  const [prodi, setProdi] = useState<Prodi[]>(seedProdi);
-  const [dosen, setDosen] = useState<Dosen[]>(seedDosen);
-  const [ruangan, setRuangan] = useState<Ruangan[]>(seedRuangan);
-  const [mk, setMk] = useState<MataKuliah[]>(seedMataKuliah);
-  const [kelas, setKelas] = useState<Kelas[]>(seedKelas);
-  const [periode, setPeriode] = useState<Periode[]>(seedPeriode);
+  // Mode Firebase memulai dengan data KOSONG, bukan seed. Kalau diisi seed,
+  // data contoh sempat terlihat lalu hilang saat snapshot tiba — dan yang
+  // lebih berbahaya, validasi bentrok sempat berjalan terhadap data semu
+  // sehingga entri bisa terlihat "aman" padahal sebenarnya bentrok.
+  const demo = !firebaseEnabled;
+  const [prodi, setProdi] = useState<Prodi[]>(demo ? seedProdi : []);
+  const [dosen, setDosen] = useState<Dosen[]>(demo ? seedDosen : []);
+  const [ruangan, setRuangan] = useState<Ruangan[]>(demo ? seedRuangan : []);
+  const [mk, setMk] = useState<MataKuliah[]>(demo ? seedMataKuliah : []);
+  const [kelas, setKelas] = useState<Kelas[]>(demo ? seedKelas : []);
+  const [periode, setPeriode] = useState<Periode[]>(demo ? seedPeriode : []);
   const [users] = useState<AppUser[]>(seedUsers);
 
+  const [masterSiap, setMasterSiap] = useState(demo);
+  const [jadwalSiap, setJadwalSiap] = useState(demo);
+  const tiba = useRef<Set<string>>(new Set());
+
   // Subscribe master data dari Firestore setelah login (mode Firebase).
-  // Selalu terapkan snapshot apa adanya (termasuk kosong) — mode demo
-  // (Firebase nonaktif) yang memakai seed sebagai fallback tampilan awal.
   useEffect(() => {
     if (!firebaseEnabled || !db || !authed) return;
+    tiba.current = new Set();
+    setMasterSiap(false);
     const unsubs: (() => void)[] = [];
     (async () => {
       const { collection, onSnapshot } = await import("firebase/firestore");
+      const tandai = (name: string) => {
+        tiba.current.add(name);
+        if (KOLEKSI_MASTER.every((n) => tiba.current.has(n))) setMasterSiap(true);
+      };
       const sub = (name: string, apply: (docs: Doc[]) => void) => {
         const u = onSnapshot(
           collection(db!, name),
           (snap) => {
             const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as Doc[];
             apply(docs);
+            tandai(name);
           },
-          (err) => console.error(`Firestore ${name}:`, err.message)
+          (err) => {
+            console.error(`Firestore ${name}:`, err.message);
+            tandai(name); // jangan menggantung selamanya bila satu koleksi gagal
+          }
         );
         unsubs.push(u);
       };
@@ -100,12 +120,21 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
     [periode, shownPeriodeId, periodeAktif]
   );
 
-  const [rawJadwal, setRawJadwal] = useState<JadwalRaw[]>(seedJadwal);
-  const [ready, setReady] = useState(!firebaseEnabled);
+  const [rawJadwal, setRawJadwal] = useState<JadwalRaw[]>(demo ? seedJadwal : []);
 
   // Subscribe Firestore setelah login (agar lolos security rules).
+  // Menunggu master siap dulu, karena periode aktif menentukan jadwal mana
+  // yang dimuat.
   useEffect(() => {
-    if (!firebaseEnabled || !db || !authed || !shownPeriodeId) return;
+    if (!firebaseEnabled || !db || !authed) return;
+    if (!masterSiap) return;
+    // Master sudah tiba tapi belum ada periode aktif — tidak ada yang dimuat.
+    if (!shownPeriodeId) {
+      setRawJadwal([]);
+      setJadwalSiap(true);
+      return;
+    }
+    setJadwalSiap(false);
     let unsub: (() => void) | undefined;
     (async () => {
       const { collection, query, where, onSnapshot } = await import(
@@ -128,13 +157,19 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
             };
           });
           setRawJadwal(rows);
-          setReady(true);
+          setJadwalSiap(true);
         },
-        (err) => console.error("Firestore jadwal subscription:", err.message)
+        (err) => {
+          console.error("Firestore jadwal subscription:", err.message);
+          setJadwalSiap(true);
+        }
       );
     })();
     return () => unsub?.();
-  }, [shownPeriodeId, authed]);
+  }, [shownPeriodeId, authed, masterSiap]);
+
+  /** Data siap dipakai — jangan validasi/tampilkan jadwal sebelum ini true. */
+  const ready = masterSiap && jadwalSiap;
 
   const jadwal: Jadwal[] = useMemo(
     () => rawJadwal.map((j) => enrich(catalog, j)),
