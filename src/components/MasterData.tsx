@@ -69,7 +69,14 @@ function toFormValues(tab: Tab, item: AnyItem): Record<string, unknown> {
     case "ruangan":
       return { kode: item.kode, nama: item.nama, gedung: item.gedung, aktif };
     case "mataKuliah":
-      return { kode: item.kode, nama: item.nama, sks: item.sks, semesterKe: item.sem, prodiId: item.prodiId, aktif };
+      return {
+        kode: item.kode,
+        nama: item.nama,
+        sks: item.sks,
+        semesterKe: item.sem,
+        prodiIds: Array.isArray(item.prodiIds) ? item.prodiIds : [],
+        aktif,
+      };
     case "kelas":
       return { namaRombel: item.nama, prodiId: item.prodiId, angkatan: item.angkatan, semesterKe: item.sem, aktif };
   }
@@ -305,7 +312,11 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken }:
             { text: m.nama },
             { text: m.sks, style: { textAlign: "center", fontWeight: 700 } },
             { text: m.sem, style: { textAlign: "center", color: "#9AA69E" } },
-            { text: prodiById(cat, m.prodiId)?.kode ?? m.prodiId, style: { textAlign: "right", color: "#5E6B62" } },
+            {
+              text:
+                m.prodiIds.map((p) => prodiById(cat, p)?.kode ?? p).join(", ") || "—",
+              style: { textAlign: "right", color: "#5E6B62" },
+            },
           ],
         })),
       };
@@ -463,7 +474,13 @@ function MasterForm({
                   {f.label}
                   {locked && <span style={{ color: "#9AA69E", fontWeight: 500 }}> (tidak bisa diubah)</span>}
                 </label>
-                {f.kind === "prodiRef" ? (
+                {f.kind === "prodiRefs" ? (
+                  <ProdiCentang
+                    prodiList={prodiList}
+                    terpilih={Array.isArray(values[f.key]) ? (values[f.key] as string[]) : []}
+                    onChange={(ids) => set(f.key, ids)}
+                  />
+                ) : f.kind === "prodiRef" ? (
                   <Combobox
                     value={String(values[f.key] ?? "")}
                     options={prodiList.map((p) => ({ value: p.id, label: `${p.kode} — ${p.nama}` }))}
@@ -521,6 +538,67 @@ function MasterForm({
             Batal
           </HoverBox>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Pilih satu atau beberapa prodi. Mata kuliah umum (mis. Agama, Pancasila)
+ * dipakai lintas prodi, jadi cukup satu entri yang dicentang di beberapa prodi.
+ */
+function ProdiCentang({
+  prodiList,
+  terpilih,
+  onChange,
+}: {
+  prodiList: { id: string; kode: string; nama: string }[];
+  terpilih: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const toggle = (id: string) =>
+    onChange(
+      terpilih.includes(id) ? terpilih.filter((x) => x !== id) : [...terpilih, id]
+    );
+
+  return (
+    <div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {prodiList.map((p) => {
+          const on = terpilih.includes(p.id);
+          return (
+            <label
+              key={p.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                padding: "8px 11px",
+                borderRadius: 8,
+                fontSize: 13,
+                cursor: "pointer",
+                border: `1px solid ${on ? "#C4E2CE" : "#DDE4DF"}`,
+                background: on ? "#E6F3EB" : "#fff",
+                fontWeight: on ? 700 : 500,
+                color: on ? "#0F5D2C" : "#3A463F",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={on}
+                onChange={() => toggle(p.id)}
+                style={{ width: 15, height: 15, accentColor: "#1B8A43" }}
+              />
+              <span>
+                {p.kode}
+                <span style={{ color: "#9AA69E", fontWeight: 500 }}> — {p.nama}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <div style={{ fontSize: 11.5, color: "#9AA69E", marginTop: 6, lineHeight: 1.45 }}>
+        Centang lebih dari satu untuk mata kuliah umum yang diampu beberapa prodi.
       </div>
     </div>
   );

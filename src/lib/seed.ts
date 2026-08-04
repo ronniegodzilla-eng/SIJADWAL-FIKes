@@ -38,14 +38,16 @@ export const seedRuangan: Ruangan[] = [
 ];
 
 export const seedMataKuliah: MataKuliah[] = [
-  { id: "m1", kode: "K3101", nama: "Toksikologi Industri", sks: 3, sem: 4, prodiId: "k3", aktif: true },
-  { id: "m2", kode: "K3102", nama: "Higiene Industri", sks: 2, sem: 4, prodiId: "k3", aktif: true },
-  { id: "m3", kode: "K3103", nama: "Sistem Manajemen K3", sks: 2, sem: 6, prodiId: "k3", aktif: true },
-  { id: "m4", kode: "KL201", nama: "Pencemaran Lingkungan", sks: 3, sem: 4, prodiId: "kesling", aktif: true },
-  { id: "m5", kode: "KL202", nama: "Analisis Risiko Kesehatan Lingkungan", sks: 2, sem: 6, prodiId: "kesling", aktif: true },
-  { id: "m6", kode: "KM301", nama: "Epidemiologi Lanjut", sks: 3, sem: 2, prodiId: "kesmas", aktif: true },
-  { id: "m7", kode: "KM302", nama: "Biostatistik", sks: 3, sem: 2, prodiId: "kesmas", aktif: true },
-  { id: "m8", kode: "KM303", nama: "Surveilans Kesehatan", sks: 2, sem: 2, prodiId: "kesmas", aktif: true },
+  { id: "m1", kode: "K3101", nama: "Toksikologi Industri", sks: 3, sem: 4, prodiIds: ["k3"], aktif: true },
+  { id: "m2", kode: "K3102", nama: "Higiene Industri", sks: 2, sem: 4, prodiIds: ["k3"], aktif: true },
+  { id: "m3", kode: "K3103", nama: "Sistem Manajemen K3", sks: 2, sem: 6, prodiIds: ["k3"], aktif: true },
+  { id: "m4", kode: "KL201", nama: "Pencemaran Lingkungan", sks: 3, sem: 4, prodiIds: ["kesling"], aktif: true },
+  { id: "m5", kode: "KL202", nama: "Analisis Risiko Kesehatan Lingkungan", sks: 2, sem: 6, prodiIds: ["kesling"], aktif: true },
+  { id: "m6", kode: "KM301", nama: "Epidemiologi Lanjut", sks: 3, sem: 2, prodiIds: ["kesmas"], aktif: true },
+  { id: "m7", kode: "KM302", nama: "Biostatistik", sks: 3, sem: 2, prodiIds: ["kesmas"], aktif: true },
+  { id: "m8", kode: "KM303", nama: "Surveilans Kesehatan", sks: 2, sem: 2, prodiIds: ["kesmas"], aktif: true },
+  // Contoh mata kuliah umum: satu kode dipakai beberapa prodi.
+  { id: "m9", kode: "MWU104", nama: "Pendidikan Pancasila", sks: 2, sem: 4, prodiIds: ["k3", "kesling"], aktif: true },
 ];
 
 export const seedKelas: Kelas[] = [

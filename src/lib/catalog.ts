@@ -50,15 +50,21 @@ export function dosenGridLabel(cat: Catalog, id: string): string {
  * Perkaya entri jadwal (turunan): jamSelesai, sksEff, prodiId.
  * jamSelesai = jamMulai + sks × 50 (PRD F3/F4).
  * sksEff = sks / jumlah dosen, desimal, tidak dibulatkan (PRD F4 catatan W2).
+ *
+ * prodiId (kepemilikan entri — dipakai filter grid & security rules) diambil
+ * dari KELAS, bukan mata kuliah: mata kuliah umum bisa dipakai beberapa prodi,
+ * sedangkan satu rombel selalu milik tepat satu prodi. Untuk mata kuliah
+ * berprodi tunggal hasilnya sama seperti sebelumnya.
  */
 export function enrich(cat: Catalog, j: JadwalRaw): Jadwal {
   const mk = mkById(cat, j.mkId);
+  const kls = kelasById(cat, j.kelasId);
   const sks = mk?.sks ?? 0;
   const jamSelesai = j.jamMulai + sks * MENIT_PER_SKS;
   return {
     ...j,
     jamSelesai,
     sksEff: j.dosenIds.length ? sks / j.dosenIds.length : sks,
-    prodiId: mk?.prodiId ?? "",
+    prodiId: kls?.prodiId || mk?.prodiIds[0] || "",
   };
 }

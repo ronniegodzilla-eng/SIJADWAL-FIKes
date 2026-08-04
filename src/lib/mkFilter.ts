@@ -26,7 +26,7 @@ export function prodiOptionsFor(
 export function semesterListFor(catalog: Catalog, prodiId: string): number[] {
   const s = new Set<number>();
   catalog.mk
-    .filter((m) => m.prodiId === prodiId && m.aktif !== false)
+    .filter((m) => m.prodiIds.includes(prodiId) && m.aktif !== false)
     .forEach((m) => s.add(m.sem));
   catalog.kelas
     .filter((k) => k.prodiId === prodiId && k.aktif !== false)
@@ -46,7 +46,7 @@ export function mkOptionsFor(
   keepId?: string
 ) {
   return catalog.mk
-    .filter((m) => m.prodiId === prodiId)
+    .filter((m) => m.prodiIds.includes(prodiId))
     .filter((m) => sem === "" || m.sem === sem)
     .filter((m) => m.aktif !== false || m.id === keepId)
     .map((m) => ({ value: m.id, label: `${m.kode} · ${m.nama} (${m.sks} SKS)` }));

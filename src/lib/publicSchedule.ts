@@ -120,6 +120,7 @@ export async function getPublicSchedule(): Promise<PublicSchedule | null> {
     const m = mkById.get(mkId);
     if (!m) continue; // mata kuliah sudah tidak ada — lewati daripada tampil rusak
 
+    const kls = kelasById.get(String(j.kelasId ?? ""));
     const jamMulai = Number(j.jamMulai ?? 0);
     const dosenIds = Array.isArray(j.dosenIds) ? (j.dosenIds as string[]) : [];
     dosenIds.forEach((id) => dosenTerpakai.add(id));
@@ -134,13 +135,14 @@ export async function getPublicSchedule(): Promise<PublicSchedule | null> {
       mkNama: m.nama,
       sks: m.sks,
       kelasId: String(j.kelasId ?? ""),
-      kelasNama: kelasById.get(String(j.kelasId ?? ""))?.nama ?? "—",
+      kelasNama: kls?.nama ?? "—",
       dosenIds: dosenIds.map(samarkan),
       dosenNama: dosenIds.map((id) => dosenById.get(id)?.nama ?? "—"),
       mode: j.mode === "online" ? "online" : "offline",
       ruanganId,
       ruanganKode: ruanganId ? ruanganById.get(ruanganId)?.kode ?? null : null,
-      prodiId: m.prodiId,
+      // Kepemilikan ikut prodi kelas — mata kuliah umum dipakai lintas prodi.
+      prodiId: kls?.prodiId || m.prodiIds[0] || "",
     });
   }
   sesi.sort((a, b) => a.hari - b.hari || a.jamMulai - b.jamMulai);

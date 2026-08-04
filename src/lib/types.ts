@@ -38,7 +38,11 @@ export interface MataKuliah {
   sks: number;
   /** Semester ke- */
   sem: number;
-  prodiId: string;
+  /**
+   * Prodi yang memakai mata kuliah ini. Berisi lebih dari satu untuk mata
+   * kuliah umum (mis. Agama, Pancasila) yang diampu beberapa program studi.
+   */
+  prodiIds: string[];
   aktif?: boolean;
 }
 

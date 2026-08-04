@@ -55,8 +55,15 @@ export default function FormJadwal(p: Props) {
   // Filter pembantu (tidak ikut disimpan) — mempersempit daftar mata kuliah
   // agar petugas tidak salah pilih MK bernama sama dari prodi lain.
   const initialMk = mkById(p.catalog, p.initialForm.mataKuliahId);
+  // Saat mengedit, prodi diambil dari KELAS entri (menentukan kepemilikan);
+  // mata kuliah umum bisa dipakai beberapa prodi jadi tak bisa jadi acuan.
+  const initialKelas = p.catalog.kelas.find((k) => k.id === p.initialForm.kelasId);
   const [filterProdiId, setFilterProdiId] = useState<string>(
-    initialMk?.prodiId ?? p.myProdi ?? p.catalog.prodi[0]?.id ?? ""
+    initialKelas?.prodiId ??
+      initialMk?.prodiIds[0] ??
+      p.myProdi ??
+      p.catalog.prodi[0]?.id ??
+      ""
   );
   const [filterSem, setFilterSem] = useState<number | "">(initialMk?.sem ?? "");
 

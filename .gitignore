@@ -28,6 +28,9 @@ yarn-error.log*
 *serviceAccount*.json
 *-adminsdk-*.json
 
+# claude code local settings (personal)
+.claude/settings.local.json
+
 # vercel
 .vercel
 

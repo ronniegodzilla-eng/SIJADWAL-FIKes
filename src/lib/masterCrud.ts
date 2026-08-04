@@ -3,7 +3,8 @@ import { slugId } from "./masterSchema";
 // Spesifikasi CRUD master per baris — dipakai form (klien) & API (server).
 // Nama field = nama field kanonik di Firestore (sama dengan impor Excel).
 
-export type FieldKind = "str" | "num" | "jenjang" | "prodiRef";
+/** `prodiRefs` = boleh lebih dari satu prodi (mata kuliah umum). */
+export type FieldKind = "str" | "num" | "jenjang" | "prodiRef" | "prodiRefs";
 
 export interface CrudField {
   key: string;
@@ -58,7 +59,7 @@ export const MASTER_SPEC: Record<string, CrudSpec> = {
       { key: "nama", label: "Nama", kind: "str", required: true },
       { key: "sks", label: "SKS", kind: "num", required: true },
       { key: "semesterKe", label: "Semester ke-", kind: "num", required: true },
-      { key: "prodiId", label: "Prodi", kind: "prodiRef", required: true },
+      { key: "prodiIds", label: "Prodi", kind: "prodiRefs", required: true },
     ],
   },
   kelas: {
@@ -77,7 +78,10 @@ export const MASTER_SPEC: Record<string, CrudSpec> = {
 export const isMasterCollection = (c: string): c is keyof typeof MASTER_SPEC =>
   c in MASTER_SPEC;
 
-const isEmpty = (v: unknown) => v === undefined || v === null || String(v).trim() === "";
+const isEmpty = (v: unknown) =>
+  v === undefined ||
+  v === null ||
+  (Array.isArray(v) ? v.length === 0 : String(v).trim() === "");
 
 export interface BuildResult {
   errors: string[];
@@ -99,7 +103,12 @@ export function validateAndBuild(
   const data: Record<string, unknown> = { aktif: raw.aktif === false ? false : true };
 
   for (const f of spec.fields) {
-    const val = raw[f.key];
+    let val = raw[f.key];
+    // Dokumen lama menyimpan satu `prodiId`; baca sebagai daftar satu isi agar
+    // patch parsial (mis. nonaktifkan) tidak tertolak sebelum data dimigrasi.
+    if (f.kind === "prodiRefs" && isEmpty(val) && !isEmpty(raw.prodiId)) {
+      val = [raw.prodiId];
+    }
     if (f.required && isEmpty(val)) {
       errors.push(`${f.label} wajib diisi.`);
       continue;
@@ -118,6 +127,16 @@ export function validateAndBuild(
       const pid = String(val).trim();
       if (!prodiIds.has(pid)) errors.push(`Prodi tidak dikenal.`);
       else data[f.key] = pid;
+    } else if (f.kind === "prodiRefs") {
+      // Boleh beberapa prodi (mata kuliah umum).
+      const list = (Array.isArray(val) ? val : [val])
+        .map((x) => String(x).trim())
+        .filter(Boolean);
+      const unik = Array.from(new Set(list));
+      const asing = unik.filter((p) => !prodiIds.has(p));
+      if (unik.length === 0) errors.push(`${f.label} wajib diisi.`);
+      else if (asing.length) errors.push(`Prodi tidak dikenal: ${asing.join(", ")}.`);
+      else data[f.key] = unik;
     } else {
       data[f.key] = String(val).trim();
     }

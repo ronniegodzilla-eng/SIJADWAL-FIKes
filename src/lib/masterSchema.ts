@@ -10,9 +10,18 @@ export interface ColumnDef {
   type: FieldType;
   required: boolean;
   ref?: "prodi"; // nilai harus merujuk kode prodi yang ada
+  /** Boleh berisi beberapa kode prodi, dipisah koma (mata kuliah umum). */
+  refMulti?: boolean;
   example: string | number | boolean;
   note?: string;
 }
+
+/** Pisah "K3, KL" menjadi ["K3","KL"]. */
+export const pisahKode = (v: unknown): string[] =>
+  String(v ?? "")
+    .split(/[,;/]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
 
 export interface SheetDef {
   name: string; // nama sheet Excel
@@ -68,7 +77,16 @@ export const SHEETS: SheetDef[] = [
       { key: "nama", header: "nama", type: "string", required: true, example: "Toksikologi Industri" },
       { key: "sks", header: "sks", type: "number", required: true, example: 3 },
       { key: "semesterKe", header: "semester", type: "number", required: true, example: 4 },
-      { key: "prodiKode", header: "prodi", type: "string", required: true, ref: "prodi", example: "K3", note: "kode prodi" },
+      {
+        key: "prodiKode",
+        header: "prodi",
+        type: "string",
+        required: true,
+        ref: "prodi",
+        refMulti: true,
+        example: "K3",
+        note: "kode prodi; mata kuliah umum boleh beberapa, pisahkan koma (mis. K3, KL)",
+      },
       { key: "aktif", header: "aktif", type: "boolean", required: false, example: true },
     ],
   },
@@ -204,11 +222,15 @@ export function validateWorkbook(
           out[col.key] = String(raw).trim();
         }
 
-        // Referensi prodi.
+        // Referensi prodi — boleh beberapa kode bila kolomnya refMulti.
         if (col.ref === "prodi" && !isEmpty(raw)) {
-          const k = String(raw).trim().toUpperCase();
-          if (!prodiKodes.has(k)) {
-            errors.push({ sheet: def.name, row: row._row, column: col.header, message: `Prodi "${raw}" tidak ditemukan (tambahkan di sheet Prodi atau pastikan sudah ada).` });
+          const kodes = col.refMulti
+            ? pisahKode(raw)
+            : [String(raw).trim()];
+          for (const k of kodes) {
+            if (!prodiKodes.has(k.toUpperCase())) {
+              errors.push({ sheet: def.name, row: row._row, column: col.header, message: `Prodi "${k}" tidak ditemukan (tambahkan di sheet Prodi atau pastikan sudah ada).` });
+            }
           }
         }
       }
@@ -230,7 +252,14 @@ export function validateWorkbook(
         for (const col of def.columns) {
           if (col.key === "aktif") continue;
           if (col.key === "prodiKode") {
-            data.prodiId = slugId(String(out.prodiKode));
+            // Mata kuliah menyimpan daftar prodi; kelas tetap satu prodi.
+            if (col.refMulti) {
+              data.prodiIds = Array.from(
+                new Set(pisahKode(out.prodiKode).map((k) => slugId(k)))
+              );
+            } else {
+              data.prodiId = slugId(String(out.prodiKode));
+            }
           } else if (col.key in out) {
             data[col.key] = out[col.key];
           }

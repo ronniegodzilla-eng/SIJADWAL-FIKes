@@ -58,7 +58,11 @@ export function normMkList(docs: Doc[]): MataKuliah[] {
       nama: str(d.nama),
       sks: num(d.sks),
       sem: num(d.sem ?? d.semesterKe),
-      prodiId: str(d.prodiId),
+      // Dokumen lama menyimpan satu `prodiId`; baca sebagai daftar berisi satu
+      // agar data lama tetap berfungsi tanpa perlu migrasi.
+      prodiIds: Array.isArray(d.prodiIds)
+        ? (d.prodiIds as unknown[]).map((x) => str(x)).filter(Boolean)
+        : [str(d.prodiId)].filter(Boolean),
       aktif: bool(d.aktif),
     }))
     .sort((a, b) => a.kode.localeCompare(b.kode));
