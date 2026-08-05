@@ -14,7 +14,8 @@ export type ExportKind = "prodi" | "dosen" | "ruangan";
 export type ExportFormat = "pdf" | "excel";
 
 interface Grup {
-  title: string;
+  semester: number;
+  kelasNama: string;
   rows: (string | number)[][];
 }
 interface Section {
@@ -84,7 +85,8 @@ function buildSections(cat: Catalog, jadwal: Jadwal[], kind: ExportKind, prodiId
         title: `${p.kode} — ${p.nama}`,
         headers: JADWAL_HEADERS_NO_KELAS,
         groups: kelasList.map((k) => ({
-          title: k.nama,
+          semester: k.sem,
+          kelasNama: k.nama,
           rows: jadwalRows(
             cat,
             entries.filter((j) => j.kelasId === k.id),
@@ -145,17 +147,21 @@ function getLogoDataUrl(): Promise<string> {
 }
 
 function kopHtml(logoDataUrl: string): string {
+  // Alamat & email ikut di dalam .kop-text (bukan sibling terpisah) supaya
+  // rata tengahnya persis sejajar dengan baris yayasan/universitas/fakultas
+  // di atasnya — sebelumnya dipusatkan relatif ke lebar berbeda sehingga
+  // terlihat tidak sejajar.
   return `<div class="kop">
     <img src="${logoDataUrl}" class="kop-logo" alt="Logo UIS" />
     <div class="kop-text">
       <div class="kop-yayasan">YAYASAN PENDIDIKAN IBNU SINA BATAM (YAPISTA)</div>
       <div class="kop-univ">UNIVERSITAS IBNU SINA(UIS)</div>
       <div class="kop-fakultas">FAKULTAS ILMU KESEHATAN</div>
+      <div class="kop-alamat">Jalan Teuku Umar, Lubuk Baja Kota Batam. Telp. (0778) 4083113</div>
+      <div class="kop-email">Email : <a href="mailto:FIKes.UIS@uis.ac.id">FIKes.UIS@uis.ac.id</a></div>
     </div>
   </div>
-  <div class="kop-alamat">Jalan Teuku Umar, Lubuk Baja Kota Batam. Telp. (0778) 4083113</div>
-  <div class="kop-email">Email : <a href="mailto:FIKes.UIS@uis.ac.id">FIKes.UIS@uis.ac.id</a></div>
-  <div class="kop-garis"><div class="l1"></div><div class="l2"></div></div>`;
+  <div class="kop-garis"></div>`;
 }
 
 function signatureHtml(
@@ -207,14 +213,15 @@ const BASE_STYLES = `
     .kop-fakultas{font-size:25px;font-weight:700;color:#111;margin-top:2px;}
     .kop-alamat,.kop-email{text-align:center;font-size:12.5px;color:#222;margin-top:3px;}
     .kop-email a{color:#1a4fba;text-decoration:underline;}
-    .kop-garis{margin-top:8px;margin-bottom:16px;}
-    .kop-garis .l1{height:3px;background:#0f5d2c;}
-    .kop-garis .l2{height:1px;background:#0f5d2c;margin-top:2px;}
+    .kop-garis{margin-top:8px;margin-bottom:16px;border-top:3px solid #0f5d2c;border-bottom:1px solid #0f5d2c;}
     .doc-head{border-bottom:2px solid #0f5d2c;padding-bottom:12px;margin-bottom:18px;}
     .doc-head h1{margin:0;font-size:18px;color:#0f5d2c;}
-    .doc-meta{font-size:12px;color:#6b776f;margin:2px 0 18px;}
+    .doc-meta{text-align:center;margin:2px 0 20px;}
+    .doc-meta-judul{font-size:15px;font-weight:800;color:#17251c;}
+    .doc-meta-fakultas,.doc-meta-tahun{font-size:12.5px;color:#3a463f;margin-top:2px;}
+    .doc-footer-cetak{text-align:center;font-size:11px;color:#9aa69e;margin-top:28px;}
     h2{font-size:14px;margin:22px 0 8px;color:#17251c;}
-    h3{font-size:12.5px;margin:14px 0 6px;color:#3a463f;}
+    .grup-info{font-size:12.5px;font-weight:700;color:#3a463f;margin:16px 0 6px;line-height:1.6;}
     table{width:100%;border-collapse:collapse;font-size:12px;}
     th,td{border:1px solid #d8ded9;padding:6px 9px;text-align:left;}
     th{background:#e6f3eb;color:#0f5d2c;font-weight:700;}
@@ -227,8 +234,11 @@ const BASE_STYLES = `
     .ttd-space{height:56px;}
     .ttd-nama{font-weight:700;text-decoration:underline;}
     .ttd-nip{font-size:11px;color:#444;margin-top:1px;}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact;}
     @media print{body{padding:0;}}
 `;
+
+const FAKULTAS_LABEL = "Fakultas Ilmu Kesehatan · Universitas Ibnu Sina";
 
 function renderTable(headers: string[], rows: (string | number)[][]): string {
   const head = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
@@ -238,9 +248,19 @@ function renderTable(headers: string[], rows: (string | number)[][]): string {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
+/** Info awal dokumen: nama prodi/label, nama fakultas, tahun akademik — berurutan, rata tengah. */
+function docMetaHtml(headingUtama: string, periodeNama: string): string {
+  return `<div class="doc-meta">
+    <div class="doc-meta-judul">${escapeHtml(headingUtama)}</div>
+    <div class="doc-meta-fakultas">${escapeHtml(FAKULTAS_LABEL)}</div>
+    <div class="doc-meta-tahun">Tahun Akademik ${escapeHtml(periodeNama)}</div>
+  </div>`;
+}
+
 function documentHtml(
   sections: Section[],
-  title: string,
+  headingUtama: string,
+  docTitle: string,
   periodeNama: string,
   tanggalCetak: string,
   format: ExportFormat,
@@ -255,32 +275,44 @@ function documentHtml(
       let tablesHtml: string;
       if (sec.groups) {
         tablesHtml = sec.groups.length
-          ? sec.groups.map((g) => `<h3>${escapeHtml(g.title)}</h3>${renderTable(sec.headers, g.rows)}`).join("")
+          ? sec.groups
+              .map(
+                (g) =>
+                  `<div class="grup-info"><div>Semester: ${escapeHtml(g.semester)}</div><div>Kelas: ${escapeHtml(
+                    g.kelasNama
+                  )}</div></div>${renderTable(sec.headers, g.rows)}`
+              )
+              .join("")
           : `<div class="kosong">Tidak ada jadwal untuk prodi ini.</div>`;
       } else {
         tablesHtml = renderTable(sec.headers, sec.rows ?? []);
       }
       const footer = sec.footer ? `<div class="sec-footer">${escapeHtml(sec.footer)}</div>` : "";
       const ttd = pdf && sec.signature ? signatureHtml(sec.signature, dekan, tanggalCetak) : "";
-      return `<h2>${escapeHtml(sec.title)}</h2>${tablesHtml}${footer}${ttd}`;
+      // Saat hanya satu section (ekspor per prodi, kini selalu satu prodi
+      // per dokumen), judulnya sudah tampil di info awal — jangan diulang.
+      const judul = sections.length > 1 ? `<h2>${escapeHtml(sec.title)}</h2>` : "";
+      return `${judul}${tablesHtml}${footer}${ttd}`;
     })
     .join("");
 
   const head = pdf
     ? kopHtml(logoDataUrl)
-    : `<div class="doc-head"><h1>Fakultas Ilmu Kesehatan · Universitas Ibnu Sina</h1></div>`;
+    : `<div class="doc-head"><h1>${escapeHtml(FAKULTAS_LABEL)}</h1></div>`;
   const closingTtd = pdf && closingSignature ? closingSignatureHtml(dekan, tanggalCetak) : "";
+  const footerCetak = pdf
+    ? `<div class="doc-footer-cetak">Dicetak ${escapeHtml(tanggalCetak)}</div>`
+    : "";
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(
-    title
+    docTitle
   )}</title><style>${BASE_STYLES}</style></head>
   <body>
     ${head}
-    <div class="doc-meta">${escapeHtml(title)} · Periode ${escapeHtml(periodeNama)} · Dicetak ${escapeHtml(
-    tanggalCetak
-  )}</div>
+    ${docMetaHtml(headingUtama, periodeNama)}
     ${body}
     ${closingTtd}
+    ${footerCetak}
   </body></html>`;
 }
 
@@ -327,20 +359,34 @@ export async function exportJadwal(
   prodiId?: string
 ) {
   const prodi = kind === "prodi" && prodiId ? prodiById(cat, prodiId) : undefined;
-  const title = prodi ? `Jadwal ${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
+  // headingUtama = baris judul di info awal dokumen (nama prodi bila ekspor
+  // per prodi, atau label umum untuk ekspor lintas prodi); docTitle = judul
+  // tab/berkas cetak, sedikit lebih deskriptif.
+  const headingUtama = prodi ? `${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
+  const docTitle = prodi ? `Jadwal ${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
   const sections = buildSections(cat, jadwal, kind, prodiId);
   const slugParts = ["sijadwal", kind, prodi?.kode, periodeNama.replace(/[^\w]+/g, "-")].filter(Boolean);
   const slug = slugParts.join("-");
   const closingSignature = kind !== "prodi";
 
   if (format === "excel") {
-    const html = documentHtml(sections, title, periodeNama, tanggalCetak, "excel", "", dekan, false);
+    const html = documentHtml(sections, headingUtama, docTitle, periodeNama, tanggalCetak, "excel", "", dekan, false);
     triggerDownload(html, `${slug}.xls`, "application/vnd.ms-excel");
     return;
   }
 
   const logoDataUrl = await getLogoDataUrl();
-  const html = documentHtml(sections, title, periodeNama, tanggalCetak, "pdf", logoDataUrl, dekan, closingSignature);
+  const html = documentHtml(
+    sections,
+    headingUtama,
+    docTitle,
+    periodeNama,
+    tanggalCetak,
+    "pdf",
+    logoDataUrl,
+    dekan,
+    closingSignature
+  );
   openPrintWindow(html);
 }
 
@@ -398,10 +444,9 @@ export async function exportRekapBeban(
   )}</title><style>${BASE_STYLES}</style></head>
   <body>
     ${kopHtml(logoDataUrl)}
-    <div class="doc-meta">${escapeHtml(title)} · Periode ${escapeHtml(periodeNama)} · Dicetak ${escapeHtml(
-    tanggalCetak
-  )}</div>
+    ${docMetaHtml(title, periodeNama)}
     <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+    <div class="doc-footer-cetak">Dicetak ${escapeHtml(tanggalCetak)}</div>
   </body></html>`;
 
   openPrintWindow(html);
