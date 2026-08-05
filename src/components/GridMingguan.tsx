@@ -41,6 +41,52 @@ interface Props {
   readOnly?: boolean;
 }
 
+/**
+ * Sesi yang jam-nya beririsan pada hari yang sama (mis. dua rombel beda yang
+ * memang berjalan paralel) dibagi berdampingan, bukan ditumpuk saling
+ * menimpa. Dikelompokkan per klaster beririsan lalu diberi kolom bergaya
+ * kalender (Google Calendar-style greedy column assignment).
+ */
+function layoutHari(events: Jadwal[]): { e: Jadwal; kolom: number; totalKolom: number }[] {
+  const urut = [...events].sort(
+    (a, b) => a.jamMulai - b.jamMulai || a.jamSelesai - b.jamSelesai
+  );
+  const hasil: { e: Jadwal; kolom: number; totalKolom: number }[] = [];
+
+  const selesaikanKlaster = (klaster: Jadwal[]) => {
+    const akhirKolom: number[] = [];
+    const kolomTiap = new Map<string, number>();
+    for (const e of klaster) {
+      let c = akhirKolom.findIndex((akhir) => akhir <= e.jamMulai);
+      if (c === -1) {
+        c = akhirKolom.length;
+        akhirKolom.push(e.jamSelesai);
+      } else {
+        akhirKolom[c] = e.jamSelesai;
+      }
+      kolomTiap.set(e.id, c);
+    }
+    const totalKolom = akhirKolom.length;
+    for (const e of klaster) hasil.push({ e, kolom: kolomTiap.get(e.id)!, totalKolom });
+  };
+
+  let klaster: Jadwal[] = [];
+  let akhirKlaster = -Infinity;
+  for (const e of urut) {
+    if (klaster.length === 0 || e.jamMulai < akhirKlaster) {
+      klaster.push(e);
+      akhirKlaster = Math.max(akhirKlaster, e.jamSelesai);
+    } else {
+      selesaikanKlaster(klaster);
+      klaster = [e];
+      akhirKlaster = e.jamSelesai;
+    }
+  }
+  if (klaster.length) selesaikanKlaster(klaster);
+
+  return hasil;
+}
+
 export default function GridMingguan(p: Props) {
   const { catalog, jadwal, viewMode, filterValue } = p;
 
@@ -254,9 +300,7 @@ export default function GridMingguan(p: Props) {
                     backgroundImage: hourLines,
                   }}
                 >
-                  {filtered
-                    .filter((e) => e.hari === d)
-                    .map((e) => {
+                  {layoutHari(filtered.filter((e) => e.hari === d)).map(({ e, kolom, totalKolom }) => {
                       const pr = prodiById(catalog, e.prodiId)!;
                       const mk = mkById(catalog, e.mkId);
                       const top = (e.jamMulai - START) * PX;
@@ -267,8 +311,8 @@ export default function GridMingguan(p: Props) {
                           : ruanganById(catalog, e.ruanganId)?.kode;
                       const blockStyle: CSSProperties = {
                         position: "absolute",
-                        left: 3,
-                        right: 3,
+                        left: `calc(${(kolom / totalKolom) * 100}% + 3px)`,
+                        width: `calc(${(1 / totalKolom) * 100}% - 6px)`,
                         top,
                         height: Math.max(h - 3, 34),
                         background: pr.bg,
@@ -278,6 +322,7 @@ export default function GridMingguan(p: Props) {
                         overflow: "hidden",
                         cursor: "pointer",
                         boxShadow: "0 1px 2px rgba(0,0,0,.06)",
+                        zIndex: kolom + 1,
                       };
                       return (
                         <div key={e.id} onClick={() => p.onSelect(e.id)} style={blockStyle}>
