@@ -109,7 +109,16 @@ export default function GridMingguan(p: Props) {
     layoutHari(filtered.filter((e) => e.hari === d))
   );
 
-  const gridHeight = (END - START) * PX;
+  // Rentang jam grid biasanya sama dengan jam operasional (07.00–21.00),
+  // tapi meluas otomatis kalau ada entri di luar itu (mis. salah input
+  // dini hari) — supaya entri semacam itu tetap terlihat & bisa dihapus
+  // dari sini, bukan hilang tanpa jejak di luar jangkauan grid.
+  const semuaWaktu = filtered.flatMap((e) => [e.jamMulai, e.jamSelesai]);
+  const gridStart = Math.floor(Math.min(START, ...semuaWaktu) / 60) * 60;
+  const gridEnd = Math.ceil(Math.max(END, ...semuaWaktu) / 60) * 60;
+  const meluas = gridStart < START || gridEnd > END;
+
+  const gridHeight = (gridEnd - gridStart) * PX;
   const hourLines = `repeating-linear-gradient(to bottom, transparent 0, transparent ${
     60 * PX - 1
   }px, #EEF1EF ${60 * PX - 1}px, #EEF1EF ${60 * PX}px)`;
@@ -137,10 +146,10 @@ export default function GridMingguan(p: Props) {
   else fopts = catalog.kelas.map((x) => ({ value: x.id, label: x.nama }));
 
   const timeLabels = [];
-  for (let h = 7; h <= 21; h++) {
+  for (let h = gridStart / 60; h <= gridEnd / 60; h++) {
     timeLabels.push({
       label: `${String(h).padStart(2, "0")}.00`,
-      top: (h * 60 - START) * PX,
+      top: (h * 60 - gridStart) * PX,
     });
   }
 
@@ -240,6 +249,28 @@ export default function GridMingguan(p: Props) {
         )}
       </div>
 
+      {meluas && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "9px 13px",
+            marginBottom: 14,
+            background: "#FBF3E0",
+            border: "1px solid #ECDCB0",
+            borderRadius: 9,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: "#A87400",
+          }}
+        >
+          ⚠ Menampilkan jam di luar jadwal operasional normal (
+          {String(START / 60).padStart(2, "0")}.00–{String(END / 60).padStart(2, "0")}.00) karena ada
+          entri di luar rentang itu — kemungkinan salah input. Klik untuk memeriksa & menghapusnya.
+        </div>
+      )}
+
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <div style={{ flex: 1, minWidth: 0, ...card, overflow: "hidden" }}>
           {/* Header hari */}
@@ -332,7 +363,7 @@ export default function GridMingguan(p: Props) {
                         const dosenNama = e.dosenIds
                           .map((id) => dosenGridLabel(catalog, id))
                           .join(", ");
-                        const top = (e.jamMulai - START) * PX;
+                        const top = (e.jamMulai - gridStart) * PX;
                         const h = (e.jamSelesai - e.jamMulai) * PX;
                         const room =
                           e.mode === "online"
