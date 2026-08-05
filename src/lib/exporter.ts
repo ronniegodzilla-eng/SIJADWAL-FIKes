@@ -199,13 +199,13 @@ function closingSignatureHtml(dekan: PengaturanFakultas, tanggal: string): strin
 const BASE_STYLES = `
     @page{size:portrait;margin:16mm;}
     body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#17251c;padding:28px;}
-    .kop{display:flex;align-items:center;justify-content:center;gap:16px;}
-    .kop-logo{width:64px;height:64px;object-fit:contain;flex-shrink:0;}
-    .kop-text{font-family:'Times New Roman',Georgia,serif;text-align:center;}
-    .kop-yayasan{font-size:12px;font-weight:700;color:#0f5d2c;}
-    .kop-univ{font-size:20px;font-weight:700;color:#0f5d2c;margin-top:1px;}
-    .kop-fakultas{font-size:19px;font-weight:700;color:#111;margin-top:1px;}
-    .kop-alamat,.kop-email{text-align:center;font-size:11px;color:#222;margin-top:2px;}
+    .kop{display:flex;align-items:center;gap:20px;}
+    .kop-logo{width:96px;height:96px;object-fit:contain;flex-shrink:0;}
+    .kop-text{flex:1;font-family:'Times New Roman',Georgia,serif;text-align:center;}
+    .kop-yayasan{font-size:14px;font-weight:700;color:#0f5d2c;letter-spacing:.02em;}
+    .kop-univ{font-size:28px;font-weight:700;color:#0f5d2c;margin-top:2px;}
+    .kop-fakultas{font-size:25px;font-weight:700;color:#111;margin-top:2px;}
+    .kop-alamat,.kop-email{text-align:center;font-size:12.5px;color:#222;margin-top:3px;}
     .kop-email a{color:#1a4fba;text-decoration:underline;}
     .kop-garis{margin-top:8px;margin-bottom:16px;}
     .kop-garis .l1{height:3px;background:#0f5d2c;}
