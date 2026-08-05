@@ -7,7 +7,10 @@ import { Footer } from "@/components/Footer";
 
 // Di-render ulang berkala, bukan tiap kunjungan — halaman tetap cepat dan
 // pemakaian kuota Firestore tidak ikut naik seiring jumlah pengunjung.
-export const revalidate = 300;
+// Perubahan jadwal biasanya tampil seketika lewat revalidasi on-demand
+// (lihat beriTahuHalamanPublik di useAppData.ts); ini cadangan bila itu
+// gagal (mis. jaringan petugas terputus tepat setelah menyimpan).
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Jadwal Kuliah · FIKes UIS",

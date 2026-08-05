@@ -32,7 +32,25 @@ import {
   normPeriodeList,
   type Doc,
 } from "@/lib/normalize";
-import { firebaseEnabled, db } from "@/lib/firebase";
+import { firebaseEnabled, db, auth } from "@/lib/firebase";
+
+/**
+ * Beri tahu server agar halaman publik /jadwal (di-cache) langsung
+ * menampilkan perubahan, bukan menunggu revalidasi berkala berikutnya.
+ * Best-effort — kegagalan di sini tidak boleh menggagalkan simpan/hapus.
+ */
+async function beriTahuHalamanPublik() {
+  try {
+    if (!auth?.currentUser) return;
+    const token = await auth.currentUser.getIdToken();
+    await fetch("/api/jadwal/revalidate", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // Halaman publik tetap ter-refresh otomatis dalam waktu singkat (lihat revalidate di app/jadwal/page.tsx).
+  }
+}
 
 /**
  * Sumber data aplikasi. Dua mode:
@@ -193,6 +211,7 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
           sksEfektifPerDosen: e.sksEff,
           periodeId: shownPeriodeId,
         });
+        void beriTahuHalamanPublik();
         return;
       }
       setRawJadwal((prev) => {
@@ -209,6 +228,7 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
     if (firebaseEnabled && db) {
       const { doc, deleteDoc } = await import("firebase/firestore");
       await deleteDoc(doc(db, "jadwal", id));
+      void beriTahuHalamanPublik();
       return;
     }
     setRawJadwal((prev) => prev.filter((j) => j.id !== id));
