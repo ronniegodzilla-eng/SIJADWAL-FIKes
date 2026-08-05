@@ -5,7 +5,7 @@ import {
   kelasById,
   ruanganById,
   prodiById,
-  dosenShort,
+  dosenById,
 } from "./catalog";
 import { DAYS, BATAS_SKS } from "./config";
 import { m2t, fmtSks } from "./time";
@@ -51,7 +51,12 @@ function jadwalRows(cat: Catalog, entries: Jadwal[], opts?: { withKelas?: boolea
         mk?.nama ?? "",
       ];
       if (withKelas) row.push(kelasById(cat, e.kelasId)?.nama ?? "");
-      row.push(e.dosenIds.map((id) => dosenShort(cat, id)).join(", "), room);
+      // Nama lengkap beserta gelar; team teaching dipisah "/" (bukan koma,
+      // supaya tak rancu dengan koma di dalam gelar itu sendiri).
+      row.push(
+        e.dosenIds.map((id) => dosenById(cat, id)?.nama ?? "").join(" / "),
+        room
+      );
       return row;
     });
 }
@@ -59,10 +64,16 @@ function jadwalRows(cat: Catalog, entries: Jadwal[], opts?: { withKelas?: boolea
 const JADWAL_HEADERS = ["Hari", "Waktu", "Kode", "Mata Kuliah", "Kelas", "Dosen", "Ruang"];
 const JADWAL_HEADERS_NO_KELAS = ["Hari", "Waktu", "Kode", "Mata Kuliah", "Dosen", "Ruang"];
 
-/** Bangun daftar section untuk satu jenis ekspor. */
-function buildSections(cat: Catalog, jadwal: Jadwal[], kind: ExportKind): Section[] {
+/**
+ * Bangun daftar section untuk satu jenis ekspor.
+ * @param prodiId  kind "prodi" saja: batasi ke satu prodi (dipilih di UI
+ *                 sebelum ekspor) — dokumen tidak lagi menggabung semua
+ *                 prodi supaya bisa ditandatangani per prodi.
+ */
+function buildSections(cat: Catalog, jadwal: Jadwal[], kind: ExportKind, prodiId?: string): Section[] {
   if (kind === "prodi") {
-    return cat.prodi.map((p) => {
+    const prodiList = prodiId ? cat.prodi.filter((p) => p.id === prodiId) : cat.prodi;
+    return prodiList.map((p) => {
       const entries = jadwal.filter((j) => j.prodiId === p.id);
       const kelasIds = Array.from(new Set(entries.map((j) => j.kelasId)));
       const kelasList = kelasIds
@@ -186,10 +197,11 @@ function closingSignatureHtml(dekan: PengaturanFakultas, tanggal: string): strin
 }
 
 const BASE_STYLES = `
+    @page{size:portrait;margin:16mm;}
     body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#17251c;padding:28px;}
-    .kop{display:flex;align-items:center;gap:16px;}
+    .kop{display:flex;align-items:center;justify-content:center;gap:16px;}
     .kop-logo{width:64px;height:64px;object-fit:contain;flex-shrink:0;}
-    .kop-text{font-family:'Times New Roman',Georgia,serif;}
+    .kop-text{font-family:'Times New Roman',Georgia,serif;text-align:center;}
     .kop-yayasan{font-size:12px;font-weight:700;color:#0f5d2c;}
     .kop-univ{font-size:20px;font-weight:700;color:#0f5d2c;margin-top:1px;}
     .kop-fakultas{font-size:19px;font-weight:700;color:#111;margin-top:1px;}
@@ -310,11 +322,15 @@ export async function exportJadwal(
   format: ExportFormat,
   periodeNama: string,
   tanggalCetak: string,
-  dekan: PengaturanFakultas
+  dekan: PengaturanFakultas,
+  /** kind "prodi" saja: prodi terpilih — dokumen hanya berisi prodi itu. */
+  prodiId?: string
 ) {
-  const title = KIND_LABEL[kind];
-  const sections = buildSections(cat, jadwal, kind);
-  const slug = `sijadwal-${kind}-${periodeNama.replace(/[^\w]+/g, "-")}`;
+  const prodi = kind === "prodi" && prodiId ? prodiById(cat, prodiId) : undefined;
+  const title = prodi ? `Jadwal ${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
+  const sections = buildSections(cat, jadwal, kind, prodiId);
+  const slugParts = ["sijadwal", kind, prodi?.kode, periodeNama.replace(/[^\w]+/g, "-")].filter(Boolean);
+  const slug = slugParts.join("-");
   const closingSignature = kind !== "prodi";
 
   if (format === "excel") {
