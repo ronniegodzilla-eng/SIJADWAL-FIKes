@@ -29,6 +29,8 @@ export const MASTER_SPEC: Record<string, CrudSpec> = {
       { key: "kode", label: "Kode", kind: "str", required: true },
       { key: "nama", label: "Nama", kind: "str", required: true },
       { key: "jenjang", label: "Jenjang", kind: "jenjang", required: true },
+      { key: "kaprodiNama", label: "Nama Kaprodi", kind: "str", required: false },
+      { key: "kaprodiNip", label: "NIP Kaprodi", kind: "str", required: false },
     ],
   },
   dosen: {

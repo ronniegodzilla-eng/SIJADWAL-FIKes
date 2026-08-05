@@ -14,6 +14,15 @@ export interface Prodi {
   bg: string;
   ring: string;
   aktif?: boolean;
+  /** Penandatangan pengesahan pada ekspor jadwal prodi ini. */
+  kaprodiNama?: string;
+  kaprodiNip?: string;
+}
+
+/** Pejabat fakultas untuk blok tanda tangan pada dokumen ekspor. */
+export interface PengaturanFakultas {
+  dekanNama: string;
+  dekanNip?: string;
 }
 
 export interface Dosen {

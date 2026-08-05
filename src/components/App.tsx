@@ -450,13 +450,20 @@ export default function App() {
               onUseSlot={useSlot}
             />
           )}
-          {screen === "rekap" && <RekapBeban catalog={data.catalog} jadwal={data.jadwal} />}
+          {screen === "rekap" && (
+            <RekapBeban
+              catalog={data.catalog}
+              jadwal={data.jadwal}
+              periodeNama={(data.shownPeriode ?? data.periodeAktif)?.nama ?? ""}
+            />
+          )}
           {screen === "master" && (
             <MasterData
               catalog={data.catalog}
               isAdmin={isAdmin}
               firebaseMode={firebaseMode}
               getToken={authState.getToken}
+              pengaturanFakultas={data.pengaturanFakultas}
             />
           )}
           {screen === "ekspor" && (
@@ -464,6 +471,7 @@ export default function App() {
               catalog={data.catalog}
               jadwal={data.jadwal}
               periodeAktif={data.shownPeriode ?? data.periodeAktif}
+              pengaturanFakultas={data.pengaturanFakultas}
             />
           )}
           {screen === "users" && isAdmin && (

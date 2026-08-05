@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import type { Jadwal, Periode } from "@/lib/types";
+import type { Jadwal, Periode, PengaturanFakultas } from "@/lib/types";
 import { Catalog } from "@/lib/catalog";
 import { exportJadwal, type ExportKind, type ExportFormat } from "@/lib/exporter";
 import { HoverBox } from "./primitives";
@@ -16,7 +16,7 @@ const cards: { kind: ExportKind; title: string; desc: string; icon: string; bg: 
   {
     kind: "prodi",
     title: "Jadwal per Prodi",
-    desc: "Tabel jadwal mingguan tiap program studi, dikelompokkan per hari.",
+    desc: "Tabel jadwal tiap program studi, dikelompokkan per kelas/rombel. PDF dilengkapi kop surat & tanda tangan pengesahan.",
     icon: "🏫",
     bg: "#E4F6EE",
     color: "#0E9F6E",
@@ -43,13 +43,15 @@ export default function Ekspor({
   catalog,
   jadwal,
   periodeAktif,
+  pengaturanFakultas,
 }: {
   catalog: Catalog;
   jadwal: Jadwal[];
   periodeAktif: Periode;
+  pengaturanFakultas: PengaturanFakultas;
 }) {
   const run = (kind: ExportKind, format: ExportFormat) =>
-    exportJadwal(catalog, jadwal, kind, format, periodeAktif.nama, TANGGAL_CETAK);
+    exportJadwal(catalog, jadwal, kind, format, periodeAktif.nama, TANGGAL_CETAK, pengaturanFakultas);
 
   return (
     <div style={{ maxWidth: 820 }}>

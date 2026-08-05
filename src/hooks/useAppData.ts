@@ -11,6 +11,7 @@ import type {
   Ruangan,
   MataKuliah,
   Kelas,
+  PengaturanFakultas,
 } from "@/lib/types";
 import { Catalog, enrich } from "@/lib/catalog";
 import {
@@ -30,6 +31,7 @@ import {
   normMkList,
   normKelasList,
   normPeriodeList,
+  normPengaturan,
   type Doc,
 } from "@/lib/normalize";
 import { firebaseEnabled, db, auth } from "@/lib/firebase";
@@ -79,6 +81,10 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
   const [kelas, setKelas] = useState<Kelas[]>(demo ? seedKelas : []);
   const [periode, setPeriode] = useState<Periode[]>(demo ? seedPeriode : []);
   const [users] = useState<AppUser[]>(seedUsers);
+  const [pengaturanFakultas, setPengaturanFakultas] = useState<PengaturanFakultas>({
+    dekanNama: "",
+    dekanNip: "",
+  });
 
   const [masterSiap, setMasterSiap] = useState(demo);
   const [jadwalSiap, setJadwalSiap] = useState(demo);
@@ -119,6 +125,22 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
       sub("periode", (d) => setPeriode(normPeriodeList(d)));
     })();
     return () => unsubs.forEach((u) => u());
+  }, [authed]);
+
+  // Pejabat penandatangan (Dekan) — dokumen tunggal, di luar gerbang
+  // kesiapan master data karena tidak memengaruhi validasi bentrok.
+  useEffect(() => {
+    if (!firebaseEnabled || !db || !authed) return;
+    let unsub: (() => void) | undefined;
+    (async () => {
+      const { doc, onSnapshot } = await import("firebase/firestore");
+      unsub = onSnapshot(
+        doc(db!, "pengaturan", "institusi"),
+        (snap) => setPengaturanFakultas(normPengaturan(snap.exists() ? { id: snap.id, ...snap.data() } : undefined)),
+        (err) => console.error("Firestore pengaturan:", err.message)
+      );
+    })();
+    return () => unsub?.();
   }, [authed]);
 
   const catalog: Catalog = useMemo(
@@ -243,6 +265,7 @@ export function useAppData(authed: boolean, viewPeriodeId?: string | null) {
     kelas,
     periode,
     users,
+    pengaturanFakultas,
     periodeAktif,
     shownPeriode,
     jadwal,

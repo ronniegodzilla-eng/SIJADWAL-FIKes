@@ -4,14 +4,24 @@ import type { Jadwal } from "@/lib/types";
 import { Catalog } from "@/lib/catalog";
 import { BATAS_SKS } from "@/lib/config";
 import { fmtSks } from "@/lib/time";
-import { rekapBadge } from "@/lib/ui";
+import { rekapBadge, greenBtn } from "@/lib/ui";
+import { exportRekapBeban } from "@/lib/exporter";
+import { HoverBox } from "./primitives";
+
+const TANGGAL_CETAK = new Date().toLocaleDateString("id-ID", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
 
 export default function RekapBeban({
   catalog,
   jadwal,
+  periodeNama,
 }: {
   catalog: Catalog;
   jadwal: Jadwal[];
+  periodeNama: string;
 }) {
   const rekap = catalog.dosen
     .map((d) => {
@@ -27,10 +37,21 @@ export default function RekapBeban({
 
   return (
     <>
-      <div style={{ display: "flex", gap: 14, marginBottom: 18 }}>
+      <div style={{ display: "flex", gap: 14, marginBottom: 18, alignItems: "stretch" }}>
         <Stat label="Total dosen aktif" value={catalog.dosen.length} />
         <Stat label="Total entri jadwal" value={jadwal.length} />
         <Stat label={`Melebihi ${BATAS_SKS} SKS`} value={overCount} danger />
+        <HoverBox
+          as="button"
+          onClick={() => exportRekapBeban(catalog, jadwal, periodeNama, TANGGAL_CETAK)}
+          style={{ ...greenBtn, alignSelf: "center" }}
+          hoverStyle={{ background: "#167C3C" }}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <path d="M12 3v13m0 0-4-4m4 4 4-4M5 21h14" />
+          </svg>
+          Ekspor PDF
+        </HoverBox>
       </div>
 
       <div style={{ background: "#fff", border: "1px solid #E3E8E5", borderRadius: 14, overflow: "hidden" }}>

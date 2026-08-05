@@ -41,6 +41,8 @@ export const SHEETS: SheetDef[] = [
       { key: "kode", header: "kode", type: "string", required: true, example: "K3" },
       { key: "nama", header: "nama", type: "string", required: true, example: "S1 Keselamatan & Kesehatan Kerja" },
       { key: "jenjang", header: "jenjang", type: "jenjang", required: true, example: "S1", note: "S1 atau S2" },
+      { key: "kaprodiNama", header: "kaprodi", type: "string", required: false, example: "Dr. Nama Kaprodi, S.K.M., M.Kes.", note: "tampil di tanda tangan pengesahan ekspor jadwal" },
+      { key: "kaprodiNip", header: "nip_kaprodi", type: "string", required: false, example: "198501012010012001" },
       { key: "aktif", header: "aktif", type: "boolean", required: false, example: true, note: "TRUE/FALSE (default TRUE)" },
     ],
   },

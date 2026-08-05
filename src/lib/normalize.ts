@@ -1,4 +1,4 @@
-import type { Prodi, Dosen, Ruangan, MataKuliah, Kelas, Periode } from "./types";
+import type { Prodi, Dosen, Ruangan, MataKuliah, Kelas, Periode, PengaturanFakultas } from "./types";
 import { PRODI_PALETTE } from "./config";
 
 // Normalisasi dokumen Firestore → tipe app. Menerima nama field PRD
@@ -29,6 +29,8 @@ export function normProdiList(docs: Doc[]): Prodi[] {
     nama: str(d.nama),
     jenjang: (str(d.jenjang).toUpperCase() === "S2" ? "S2" : "S1") as "S1" | "S2",
     aktif: bool(d.aktif),
+    kaprodiNama: str(d.kaprodiNama),
+    kaprodiNip: str(d.kaprodiNip),
   }));
   const order = [...base].sort((a, b) => a.kode.localeCompare(b.kode));
   const colorFor = new Map<string, (typeof PRODI_PALETTE)[number]>();
@@ -79,6 +81,11 @@ export function normKelasList(docs: Doc[]): Kelas[] {
       aktif: bool(d.aktif),
     }))
     .sort((a, b) => a.nama.localeCompare(b.nama));
+}
+
+/** Pengaturan singleton (doc `pengaturan/institusi`) — belum ada isinya = string kosong. */
+export function normPengaturan(d: Doc | undefined): PengaturanFakultas {
+  return { dekanNama: str(d?.dekanNama), dekanNip: str(d?.dekanNip) };
 }
 
 export function normPeriodeList(docs: Doc[]): Periode[] {

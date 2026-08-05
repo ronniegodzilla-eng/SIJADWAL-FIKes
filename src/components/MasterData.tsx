@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Catalog, prodiById } from "@/lib/catalog";
 import { MASTER_SPEC } from "@/lib/masterCrud";
+import type { PengaturanFakultas } from "@/lib/types";
 import { HoverBox } from "./primitives";
 import { Combobox } from "./Combobox";
 import { greenBtn } from "@/lib/ui";
 
-// Kunci tab = nama koleksi Firestore.
-type Tab = "dosen" | "ruangan" | "mataKuliah" | "kelas" | "prodi";
+// Kunci tab = nama koleksi Firestore ("pengaturan" adalah tab khusus, bukan CRUD list).
+type Tab = "dosen" | "ruangan" | "mataKuliah" | "kelas" | "prodi" | "pengaturan";
 
 interface Cell {
   text: string | number;
@@ -42,6 +43,7 @@ interface Props {
   isAdmin: boolean;
   firebaseMode: boolean;
   getToken: () => Promise<string | null>;
+  pengaturanFakultas: PengaturanFakultas;
 }
 
 const strong: CSSProperties = { fontWeight: 700 };
@@ -53,6 +55,7 @@ const TABS: [Tab, string][] = [
   ["mataKuliah", "Mata Kuliah"],
   ["kelas", "Kelas"],
   ["prodi", "Prodi"],
+  ["pengaturan", "Pengaturan"],
 ];
 
 /** Catalog item mentah per tab → dipakai untuk aksi & pra-isi form. */
@@ -63,7 +66,16 @@ function toFormValues(tab: Tab, item: AnyItem): Record<string, unknown> {
   const aktif = item.aktif !== false;
   switch (tab) {
     case "prodi":
-      return { kode: item.kode, nama: item.nama, jenjang: item.jenjang, aktif };
+      return {
+        kode: item.kode,
+        nama: item.nama,
+        jenjang: item.jenjang,
+        kaprodiNama: item.kaprodiNama ?? "",
+        kaprodiNip: item.kaprodiNip ?? "",
+        aktif,
+      };
+    case "pengaturan":
+      return {};
     case "dosen":
       return { nidn: item.nidn, nama: item.nama, aktif };
     case "ruangan":
@@ -82,7 +94,7 @@ function toFormValues(tab: Tab, item: AnyItem): Record<string, unknown> {
   }
 }
 
-export default function MasterData({ catalog, isAdmin, firebaseMode, getToken }: Props) {
+export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, pengaturanFakultas }: Props) {
   const [tab, setTab] = useState<Tab>("dosen");
   const [editing, setEditing] = useState<{ item: AnyItem | null } | null>(null);
   const canManage = isAdmin && firebaseMode;
@@ -167,6 +179,10 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken }:
         ))}
       </div>
 
+      {tab === "pengaturan" ? (
+        <PengaturanTab pengaturan={pengaturanFakultas} canManage={canManage} api={api} />
+      ) : (
+        <>
       <div
         style={{
           display: "flex",
@@ -266,6 +282,8 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken }:
           onClose={() => setEditing(null)}
         />
       )}
+        </>
+      )}
     </>
   );
 
@@ -340,18 +358,111 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken }:
         })),
       };
     return {
-      cols: "1fr 2.4fr 1fr",
-      headers: [{ label: "KODE" }, { label: "NAMA" }, { label: "JENJANG", align: "right" }],
+      cols: "1fr 2fr .8fr 1.6fr",
+      headers: [
+        { label: "KODE" },
+        { label: "NAMA" },
+        { label: "JENJANG", align: "center" },
+        { label: "KAPRODI", align: "right" },
+      ],
       rows: cat.prodi.map((p) => ({
         item: p as unknown as AnyItem,
         cells: [
           { text: p.kode, style: strong },
           { text: p.nama },
-          { text: p.jenjang, style: { textAlign: "right", fontWeight: 700, color: "#5E6B62" } },
+          { text: p.jenjang, style: { textAlign: "center", fontWeight: 700, color: "#5E6B62" } },
+          { text: p.kaprodiNama || "—", style: { textAlign: "right", color: p.kaprodiNama ? undefined : "#B0B9B2" } },
         ],
       })),
     };
   }
+}
+
+/**
+ * Bukan daftar bertipe entitas seperti tab lain — hanya satu dokumen
+ * pengaturan (nama/NIP Dekan) yang tampil di blok tanda tangan ekspor
+ * jadwal. Nama Kaprodi diatur per prodi lewat tab Prodi.
+ */
+function PengaturanTab({
+  pengaturan,
+  canManage,
+  api,
+}: {
+  pengaturan: PengaturanFakultas;
+  canManage: boolean;
+  api: (method: string, path: string, body?: unknown) => Promise<any>;
+}) {
+  const [nama, setNama] = useState(pengaturan.dekanNama);
+  const [nip, setNip] = useState(pengaturan.dekanNip ?? "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    setNama(pengaturan.dekanNama);
+    setNip(pengaturan.dekanNip ?? "");
+  }, [pengaturan]);
+
+  async function submit() {
+    setBusy(true);
+    setMsg("");
+    try {
+      await api("PATCH", "/api/pengaturan", { dekanNama: nama, dekanNip: nip });
+      setMsg("✓ Tersimpan.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Gagal menyimpan.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ background: "#fff", border: "1px solid #E3E8E5", borderRadius: 14, padding: 20, maxWidth: 460 }}>
+      <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 4 }}>Pejabat Penandatangan</div>
+      <div style={{ fontSize: 12, color: "#6B776F", lineHeight: 1.5, marginBottom: 18 }}>
+        Nama Dekan tampil pada blok pengesahan di setiap ekspor jadwal. Nama Kaprodi diatur per prodi lewat tab Prodi.
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div>
+          <label style={fLabel}>Nama Dekan</label>
+          <input
+            value={nama}
+            onChange={(e) => setNama(e.target.value)}
+            disabled={!canManage}
+            placeholder="mis. Dr. Nama Dekan, S.K.M., M.Kes."
+            style={{ ...fInput, background: canManage ? "#fff" : "#F1F4F2" }}
+          />
+        </div>
+        <div>
+          <label style={fLabel}>NIP Dekan (opsional)</label>
+          <input
+            value={nip}
+            onChange={(e) => setNip(e.target.value)}
+            disabled={!canManage}
+            style={{ ...fInput, background: canManage ? "#fff" : "#F1F4F2" }}
+          />
+        </div>
+
+        {msg && (
+          <div style={{ fontSize: 12.5, fontWeight: 600, color: msg.startsWith("✓") ? "#0F5D2C" : "#C4363B" }}>
+            {msg}
+          </div>
+        )}
+
+        {canManage && (
+          <HoverBox
+            as="button"
+            onClick={submit}
+            disabled={busy}
+            style={{ ...greenBtn, justifyContent: "center", opacity: busy ? 0.7 : 1 }}
+            hoverStyle={{ background: "#167C3C" }}
+          >
+            {busy ? "Menyimpan…" : "Simpan"}
+          </HoverBox>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function MiniBtn({ label, bg, fg, bd, onClick }: { label: string; bg: string; fg: string; bd: string; onClick: () => void }) {
