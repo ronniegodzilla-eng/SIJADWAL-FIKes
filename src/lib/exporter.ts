@@ -207,18 +207,19 @@ const BASE_STYLES = `
     body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#17251c;padding:28px;}
     .kop{display:flex;align-items:center;gap:20px;}
     .kop-logo{width:96px;height:96px;object-fit:contain;flex-shrink:0;}
-    .kop-text{flex:1;font-family:'Times New Roman',Georgia,serif;text-align:center;}
+    .kop-text{flex:1;font-family:'Times New Roman',Georgia,serif;text-align:left;}
     .kop-yayasan{font-size:14px;font-weight:700;color:#0f5d2c;letter-spacing:.02em;}
     .kop-univ{font-size:28px;font-weight:700;color:#0f5d2c;margin-top:2px;}
     .kop-fakultas{font-size:25px;font-weight:700;color:#111;margin-top:2px;}
-    .kop-alamat,.kop-email{text-align:center;font-size:12.5px;color:#222;margin-top:3px;}
+    .kop-alamat,.kop-email{text-align:left;font-size:12.5px;color:#222;margin-top:3px;}
     .kop-email a{color:#1a4fba;text-decoration:underline;}
     .kop-garis{margin-top:8px;margin-bottom:16px;border-top:3px solid #0f5d2c;border-bottom:1px solid #0f5d2c;}
     .doc-head{border-bottom:2px solid #0f5d2c;padding-bottom:12px;margin-bottom:18px;}
     .doc-head h1{margin:0;font-size:18px;color:#0f5d2c;}
     .doc-meta{text-align:center;margin:2px 0 20px;}
-    .doc-meta-judul{font-size:15px;font-weight:800;color:#17251c;}
-    .doc-meta-fakultas,.doc-meta-tahun{font-size:12.5px;color:#3a463f;margin-top:2px;}
+    .doc-meta-judul{font-size:14.5px;font-weight:800;color:#17251c;}
+    .doc-meta-sub{font-size:13px;font-weight:700;color:#17251c;margin-top:3px;}
+    .doc-meta-baris{font-size:12.5px;color:#3a463f;margin-top:2px;}
     .doc-footer-cetak{text-align:center;font-size:11px;color:#9aa69e;margin-top:28px;}
     h2{font-size:14px;margin:22px 0 8px;color:#17251c;}
     .grup-info{font-size:12.5px;font-weight:700;color:#3a463f;margin:16px 0 6px;line-height:1.6;}
@@ -248,18 +249,32 @@ function renderTable(headers: string[], rows: (string | number)[][]): string {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
-/** Info awal dokumen: nama prodi/label, nama fakultas, tahun akademik — berurutan, rata tengah. */
-function docMetaHtml(headingUtama: string, periodeNama: string): string {
+/** Pisah "Ganjil 2026/2027" -> kata semester + tahun akademik. */
+function parsePeriode(periodeNama: string): { semesterKata: string; tahunAkademik: string } {
+  const m = periodeNama.match(/^(Ganjil|Genap)\s+(.+)$/i);
+  if (m) return { semesterKata: m[1], tahunAkademik: m[2] };
+  return { semesterKata: "", tahunAkademik: periodeNama };
+}
+
+/**
+ * Info awal dokumen — rata tengah, berurutan: judul1 (mis. "Jadwal
+ * Perkuliahan Semester Ganjil"), judul2 (mis. "Program Studi X"), nama
+ * fakultas, nama universitas, tahun akademik.
+ */
+function docMetaHtml(judul1: string, judul2: string, periodeNama: string): string {
+  const { tahunAkademik } = parsePeriode(periodeNama);
   return `<div class="doc-meta">
-    <div class="doc-meta-judul">${escapeHtml(headingUtama)}</div>
-    <div class="doc-meta-fakultas">${escapeHtml(FAKULTAS_LABEL)}</div>
-    <div class="doc-meta-tahun">Tahun Akademik ${escapeHtml(periodeNama)}</div>
+    <div class="doc-meta-judul">${escapeHtml(judul1)}</div>
+    ${judul2 ? `<div class="doc-meta-sub">${escapeHtml(judul2)}</div>` : ""}
+    <div class="doc-meta-baris">Fakultas Ilmu Kesehatan (FIKes)</div>
+    <div class="doc-meta-baris">Universitas Ibnu Sina</div>
+    <div class="doc-meta-baris">${escapeHtml(tahunAkademik)}</div>
   </div>`;
 }
 
 function documentHtml(
   sections: Section[],
-  headingUtama: string,
+  judulKedua: string,
   docTitle: string,
   periodeNama: string,
   tanggalCetak: string,
@@ -303,13 +318,15 @@ function documentHtml(
   const footerCetak = pdf
     ? `<div class="doc-footer-cetak">Dicetak ${escapeHtml(tanggalCetak)}</div>`
     : "";
+  const { semesterKata } = parsePeriode(periodeNama);
+  const judul1 = semesterKata ? `Jadwal Perkuliahan Semester ${semesterKata}` : "Jadwal Perkuliahan";
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(
     docTitle
   )}</title><style>${BASE_STYLES}</style></head>
   <body>
     ${head}
-    ${docMetaHtml(headingUtama, periodeNama)}
+    ${docMetaHtml(judul1, judulKedua, periodeNama)}
     ${body}
     ${closingTtd}
     ${footerCetak}
@@ -359,10 +376,10 @@ export async function exportJadwal(
   prodiId?: string
 ) {
   const prodi = kind === "prodi" && prodiId ? prodiById(cat, prodiId) : undefined;
-  // headingUtama = baris judul di info awal dokumen (nama prodi bila ekspor
-  // per prodi, atau label umum untuk ekspor lintas prodi); docTitle = judul
-  // tab/berkas cetak, sedikit lebih deskriptif.
-  const headingUtama = prodi ? `${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
+  // judulKedua = baris kedua pada info awal dokumen ("Program Studi X" bila
+  // ekspor per prodi, atau label umum untuk ekspor lintas prodi); docTitle =
+  // judul tab/berkas cetak, sedikit lebih deskriptif.
+  const judulKedua = prodi ? `Program Studi ${prodi.nama}` : KIND_LABEL[kind];
   const docTitle = prodi ? `Jadwal ${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
   const sections = buildSections(cat, jadwal, kind, prodiId);
   const slugParts = ["sijadwal", kind, prodi?.kode, periodeNama.replace(/[^\w]+/g, "-")].filter(Boolean);
@@ -370,7 +387,7 @@ export async function exportJadwal(
   const closingSignature = kind !== "prodi";
 
   if (format === "excel") {
-    const html = documentHtml(sections, headingUtama, docTitle, periodeNama, tanggalCetak, "excel", "", dekan, false);
+    const html = documentHtml(sections, judulKedua, docTitle, periodeNama, tanggalCetak, "excel", "", dekan, false);
     triggerDownload(html, `${slug}.xls`, "application/vnd.ms-excel");
     return;
   }
@@ -378,7 +395,7 @@ export async function exportJadwal(
   const logoDataUrl = await getLogoDataUrl();
   const html = documentHtml(
     sections,
-    headingUtama,
+    judulKedua,
     docTitle,
     periodeNama,
     tanggalCetak,
@@ -444,7 +461,7 @@ export async function exportRekapBeban(
   )}</title><style>${BASE_STYLES}</style></head>
   <body>
     ${kopHtml(logoDataUrl)}
-    ${docMetaHtml(title, periodeNama)}
+    ${docMetaHtml(title, "", periodeNama)}
     <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
     <div class="doc-footer-cetak">Dicetak ${escapeHtml(tanggalCetak)}</div>
   </body></html>`;
