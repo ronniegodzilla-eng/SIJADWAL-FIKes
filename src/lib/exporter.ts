@@ -173,13 +173,14 @@ function signatureHtml(
   const dNama = dekan.dekanNama?.trim();
   return `<div class="ttd-row">
     <div class="ttd-col">
-      <div>Mengetahui,</div>
+      <div>Menyetujui,</div>
       <div>Kaprodi ${escapeHtml(sig.prodiNama)}</div>
       <div class="ttd-space"></div>
       <div class="ttd-nama">${kNama ? escapeHtml(kNama) : "( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )"}</div>
       ${sig.kaprodiNip ? `<div class="ttd-nip">NIP. ${escapeHtml(sig.kaprodiNip)}</div>` : ""}
     </div>
     <div class="ttd-col">
+      <div>Mengesahkan,</div>
       <div>Batam, ${escapeHtml(tanggal)}</div>
       <div>Dekan Fakultas Ilmu Kesehatan</div>
       <div class="ttd-space"></div>
@@ -193,6 +194,7 @@ function closingSignatureHtml(dekan: PengaturanFakultas, tanggal: string): strin
   const dNama = dekan.dekanNama?.trim();
   return `<div class="ttd-row ttd-row-end">
     <div class="ttd-col">
+      <div>Mengesahkan,</div>
       <div>Batam, ${escapeHtml(tanggal)}</div>
       <div>Dekan Fakultas Ilmu Kesehatan</div>
       <div class="ttd-space"></div>
