@@ -87,6 +87,14 @@ function layoutHari(events: Jadwal[]): { e: Jadwal; kolom: number; totalKolom: n
   return hasil;
 }
 
+/**
+ * Lebar minimum tiap kartu jadwal (px) — cukup untuk nama mata kuliah,
+ * kelas & dosen tetap terbaca. Saat sesi paralel pada satu hari melebihi
+ * lebar kolom, kolom itu melebar dan discroll ke samping alih-alih kartu
+ * menyusut sampai tidak terbaca.
+ */
+const LEBAR_MIN_KARTU = 158;
+
 export default function GridMingguan(p: Props) {
   const { catalog, jadwal, viewMode, filterValue } = p;
 
@@ -96,6 +104,10 @@ export default function GridMingguan(p: Props) {
     if (viewMode === "ruangan") return j.ruanganId === filterValue;
     return j.kelasId === filterValue;
   });
+
+  const perHari = [1, 2, 3, 4, 5, 6].map((d) =>
+    layoutHari(filtered.filter((e) => e.hari === d))
+  );
 
   const gridHeight = (END - START) * PX;
   const hourLines = `repeating-linear-gradient(to bottom, transparent 0, transparent ${
@@ -241,7 +253,7 @@ export default function GridMingguan(p: Props) {
           >
             <div />
             {[1, 2, 3, 4, 5, 6].map((d) => {
-              const count = filtered.filter((e) => e.hari === d).length;
+              const count = perHari[d - 1].length;
               return (
                 <div
                   key={d}
@@ -290,64 +302,86 @@ export default function GridMingguan(p: Props) {
                   </div>
                 ))}
               </div>
-              {[1, 2, 3, 4, 5, 6].map((d) => (
-                <div
-                  key={d}
-                  style={{
-                    position: "relative",
-                    borderLeft: "1px solid #EEF1EF",
-                    height: gridHeight,
-                    backgroundImage: hourLines,
-                  }}
-                >
-                  {layoutHari(filtered.filter((e) => e.hari === d)).map(({ e, kolom, totalKolom }) => {
-                      const pr = prodiById(catalog, e.prodiId)!;
-                      const mk = mkById(catalog, e.mkId);
-                      const top = (e.jamMulai - START) * PX;
-                      const h = (e.jamSelesai - e.jamMulai) * PX;
-                      const room =
-                        e.mode === "online"
-                          ? "ONLINE"
-                          : ruanganById(catalog, e.ruanganId)?.kode;
-                      const blockStyle: CSSProperties = {
-                        position: "absolute",
-                        left: `calc(${(kolom / totalKolom) * 100}% + 3px)`,
-                        width: `calc(${(1 / totalKolom) * 100}% - 6px)`,
-                        top,
-                        height: Math.max(h - 3, 34),
-                        background: pr.bg,
-                        borderLeft: `3px solid ${pr.color}`,
-                        borderRadius: 7,
-                        padding: "5px 7px",
-                        overflow: "hidden",
-                        cursor: "pointer",
-                        boxShadow: "0 1px 2px rgba(0,0,0,.06)",
-                        zIndex: kolom + 1,
-                      };
-                      return (
-                        <div key={e.id} onClick={() => p.onSelect(e.id)} style={blockStyle}>
-                          <div style={ellipsis(11, 800, "#17251C")}>{mk?.kode}</div>
-                          <div style={ellipsis(10, 600, "#3A463F")}>
-                            {kelasById(catalog, e.kelasId)?.nama}
-                          </div>
-                          <div style={ellipsis(9.5, 400, "#5E6B62")}>
-                            {e.dosenIds.map((id) => dosenGridLabel(catalog, id)).join(", ")}
-                          </div>
+              {[1, 2, 3, 4, 5, 6].map((d) => {
+                const items = perHari[d - 1];
+                const maxKolom = items.reduce((m, x) => Math.max(m, x.totalKolom), 1);
+                return (
+                  <div
+                    key={d}
+                    style={{
+                      position: "relative",
+                      minWidth: 0,
+                      borderLeft: "1px solid #EEF1EF",
+                      height: gridHeight,
+                      overflowX: maxKolom > 1 ? "auto" : "hidden",
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: "relative",
+                        width: "100%",
+                        minWidth: maxKolom > 1 ? maxKolom * LEBAR_MIN_KARTU : undefined,
+                        height: gridHeight,
+                        backgroundImage: hourLines,
+                      }}
+                    >
+                      {items.map(({ e, kolom, totalKolom }) => {
+                        const pr = prodiById(catalog, e.prodiId)!;
+                        const mk = mkById(catalog, e.mkId);
+                        const kelasNama = kelasById(catalog, e.kelasId)?.nama;
+                        const dosenNama = e.dosenIds
+                          .map((id) => dosenGridLabel(catalog, id))
+                          .join(", ");
+                        const top = (e.jamMulai - START) * PX;
+                        const h = (e.jamSelesai - e.jamMulai) * PX;
+                        const room =
+                          e.mode === "online"
+                            ? "ONLINE"
+                            : ruanganById(catalog, e.ruanganId)?.kode;
+                        const blockStyle: CSSProperties = {
+                          position: "absolute",
+                          left: `calc(${(kolom / totalKolom) * 100}% + 3px)`,
+                          width: `calc(${(1 / totalKolom) * 100}% - 6px)`,
+                          top,
+                          height: Math.max(h - 3, 34),
+                          background: pr.bg,
+                          borderLeft: `3px solid ${pr.color}`,
+                          borderRadius: 7,
+                          padding: "5px 7px",
+                          overflow: "hidden",
+                          cursor: "pointer",
+                          boxShadow: "0 1px 2px rgba(0,0,0,.06)",
+                          zIndex: kolom + 1,
+                        };
+                        return (
                           <div
-                            style={{
-                              fontSize: 9.5,
-                              fontWeight: 600,
-                              marginTop: 1,
-                              color: e.mode === "online" ? "#8A3FB8" : "#5E6B62",
-                            }}
+                            key={e.id}
+                            onClick={() => p.onSelect(e.id)}
+                            style={blockStyle}
+                            title={`${mk?.nama ?? ""} (${mk?.kode ?? ""}) · ${kelasNama ?? ""} · ${dosenNama}`}
                           >
-                            {room}
+                            <div style={ellipsis(11, 800, "#17251C")}>{mk?.nama}</div>
+                            <div style={ellipsis(9.5, 600, "#5E6B62")}>
+                              {mk?.kode} · {kelasNama}
+                            </div>
+                            <div style={ellipsis(9.5, 400, "#5E6B62")}>{dosenNama}</div>
+                            <div
+                              style={{
+                                fontSize: 9.5,
+                                fontWeight: 600,
+                                marginTop: 1,
+                                color: e.mode === "online" ? "#8A3FB8" : "#5E6B62",
+                              }}
+                            >
+                              {room}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              ))}
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
