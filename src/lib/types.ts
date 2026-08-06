@@ -127,7 +127,7 @@ export interface FormDraft {
 }
 
 export interface ConflictItem {
-  kode: "C1" | "C2" | "C3";
+  kode: "C1" | "C2" | "C3" | "C4";
   judul: string;
   detail: string;
 }

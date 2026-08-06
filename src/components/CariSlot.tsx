@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import type { Jadwal, FormDraft } from "@/lib/types";
 import { Catalog, mkById } from "@/lib/catalog";
-import { MENIT_PER_SKS } from "@/lib/config";
+import { MENIT_PER_SKS, DAYS } from "@/lib/config";
 import { cariSlot, type SlotResult } from "@/lib/slot";
 import { HoverBox } from "./primitives";
 import { Combobox } from "./Combobox";
@@ -14,8 +14,10 @@ import {
   semesterListFor,
   mkOptionsFor,
   kelasOptionsFor,
+  mkTerjadwalUntukKelas,
   type SemFilter,
 } from "@/lib/mkFilter";
+import { m2t } from "@/lib/time";
 
 interface Props {
   catalog: Catalog;
@@ -54,7 +56,20 @@ export default function CariSlot({ catalog, jadwal, isAdmin, myProdi, onUseSlot 
   const mkSel = mkById(catalog, mataKuliahId);
   const prodiOptions = prodiOptionsFor(catalog, isAdmin, myProdi);
   const semesterList = semesterListFor(catalog, filterProdiId);
-  const mkOptions = mkOptionsFor(catalog, filterProdiId, filterSem, mataKuliahId);
+  const sudahTerjadwal = mkTerjadwalUntukKelas(jadwal, kelasId);
+  const mkOptions = mkOptionsFor(
+    catalog,
+    filterProdiId,
+    filterSem,
+    mataKuliahId,
+    sudahTerjadwal
+  );
+  // Entri lama untuk pasangan MK + kelas ini — kalau ada, mencari slot jadi
+  // percuma karena penyimpanannya akan ditolak validasi C4.
+  const entriKembar =
+    mataKuliahId && kelasId
+      ? jadwal.find((j) => j.kelasId === kelasId && j.mkId === mataKuliahId)
+      : undefined;
   const kelasOptions = kelasOptionsFor(catalog, filterProdiId, filterSem, kelasId);
   const dosenOptions = catalog.dosen.filter(
     (d) => d.aktif !== false || dosenIds.includes(d.id)
@@ -168,22 +183,44 @@ export default function CariSlot({ catalog, jadwal, isAdmin, myProdi, onUseSlot 
           {mkSel ? `${mkSel.sks * MENIT_PER_SKS} menit (${mkSel.sks} SKS)` : "pilih mata kuliah dulu"}
         </div>
 
+        {entriKembar && (
+          <div
+            style={{
+              padding: "11px 13px",
+              marginBottom: 14,
+              background: "#FDECEC",
+              border: "1px solid #F3C7C7",
+              borderLeft: "3px solid #D64545",
+              borderRadius: 9,
+              fontSize: 12,
+              color: "#7C2A2E",
+              lineHeight: 1.5,
+            }}
+          >
+            <b>Sudah dijadwalkan.</b> {mkSel?.nama} untuk rombel ini ada pada{" "}
+            {DAYS[entriKembar.hari]} {m2t(entriKembar.jamMulai)}–
+            {m2t(entriKembar.jamSelesai)}. Satu mata kuliah hanya dijadwalkan sekali per
+            rombel — ubah entri lama itu lewat Grid Mingguan bila jadwalnya perlu
+            dipindah.
+          </div>
+        )}
+
         <HoverBox
           as="button"
-          onClick={run}
+          onClick={() => !entriKembar && run()}
           style={{
             width: "100%",
             padding: 12,
-            background: "#1B8A43",
-            color: "#fff",
+            background: entriKembar ? "#D5DBD7" : "#1B8A43",
+            color: entriKembar ? "#8A968E" : "#fff",
             border: "none",
             borderRadius: 9,
             fontSize: 14,
             fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 2px 6px rgba(27,138,67,.25)",
+            cursor: entriKembar ? "not-allowed" : "pointer",
+            boxShadow: entriKembar ? "none" : "0 2px 6px rgba(27,138,67,.25)",
           }}
-          hoverStyle={{ background: "#167C3C" }}
+          hoverStyle={entriKembar ? {} : { background: "#167C3C" }}
         >
           Cari Slot Kosong
         </HoverBox>

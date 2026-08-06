@@ -63,6 +63,29 @@ export function validate(
   const aEnd = form.jamMulai + dur;
   const others = jadwal.filter((j) => j.id !== editId);
 
+  // ── C4: mata kuliah sudah dijadwalkan untuk kelas ini ───────────────
+  // Berbeda dari C1–C3 yang berbasis irisan waktu: duplikat semacam ini
+  // justru biasanya di hari/jam yang sama sekali berbeda, mis. dua petugas
+  // menjadwalkan mata kuliah yang sama untuk rombel yang sama tanpa saling
+  // tahu. Satu mata kuliah dijadwalkan tepat sekali per rombel — durasinya
+  // sudah mencakup seluruh SKS mingguan (jamSelesai = jamMulai + sks × 50).
+  if (form.kelasId) {
+    const kembar = others.find(
+      (j) => j.kelasId === form.kelasId && j.mkId === form.mataKuliahId
+    );
+    if (kembar) {
+      conflicts.push({
+        kode: "C4",
+        judul: "Mata kuliah sudah dijadwalkan",
+        detail: `${mk.nama} sudah dijadwalkan untuk ${
+          kelasById(cat, form.kelasId)?.nama
+        } pada ${DAYS[kembar.hari]} ${m2t(kembar.jamMulai)}–${m2t(
+          kembar.jamSelesai
+        )}. Satu mata kuliah hanya dijadwalkan sekali per rombel — hapus atau ubah entri yang lama bila jadwalnya perlu dipindah.`,
+      });
+    }
+  }
+
   // ── C1–C3: hard block ──────────────────────────────────────────────
   for (const b of others) {
     const overlap = b.hari === Number(form.hari) && overlaps(aStart, aEnd, b);

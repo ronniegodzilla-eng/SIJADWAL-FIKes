@@ -35,21 +35,51 @@ export function semesterListFor(catalog: Catalog, prodiId: string): number[] {
 }
 
 /**
+ * Himpunan id mata kuliah yang SUDAH punya entri jadwal untuk kelas tsb.
+ * Dipakai menandai daftar pilihan supaya petugas tahu sebelum memilih —
+ * penegakan sebenarnya ada di validasi C4 (lihat validation.ts).
+ *
+ * @param kecualiId entri yang sedang diedit, jangan dihitung sebagai kembaran
+ */
+export function mkTerjadwalUntukKelas(
+  jadwal: { id: string; mkId: string; kelasId: string }[],
+  kelasId: string,
+  kecualiId?: string | null
+): Set<string> {
+  const s = new Set<string>();
+  if (!kelasId) return s;
+  for (const j of jadwal) {
+    if (j.kelasId === kelasId && j.id !== kecualiId) s.add(j.mkId);
+  }
+  return s;
+}
+
+/**
  * Mata kuliah pada prodi + semester terpilih.
  * Data nonaktif disembunyikan, kecuali `keepId` (yang sedang terpilih) agar
  * entri jadwal lama tetap utuh saat diedit.
+ *
+ * @param sudahTerjadwal id mata kuliah yang sudah dijadwalkan untuk kelas
+ *   terpilih — ditandai pada label, bukan disembunyikan, supaya petugas tidak
+ *   bingung mencari mata kuliah yang "hilang" dari daftar.
  */
 export function mkOptionsFor(
   catalog: Catalog,
   prodiId: string,
   sem: SemFilter,
-  keepId?: string
+  keepId?: string,
+  sudahTerjadwal?: Set<string>
 ) {
   return catalog.mk
     .filter((m) => m.prodiIds.includes(prodiId))
     .filter((m) => sem === "" || m.sem === sem)
     .filter((m) => m.aktif !== false || m.id === keepId)
-    .map((m) => ({ value: m.id, label: `${m.kode} · ${m.nama} (${m.sks} SKS)` }));
+    .map((m) => ({
+      value: m.id,
+      label: `${m.kode} · ${m.nama} (${m.sks} SKS)${
+        sudahTerjadwal?.has(m.id) ? " — sudah dijadwalkan" : ""
+      }`,
+    }));
 }
 
 /** Kelas/rombel pada prodi + semester berjalan terpilih. */

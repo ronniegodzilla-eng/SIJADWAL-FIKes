@@ -16,6 +16,7 @@ import {
   semesterListFor,
   mkOptionsFor,
   kelasOptionsFor,
+  mkTerjadwalUntukKelas,
   type SemFilter,
 } from "@/lib/mkFilter";
 
@@ -84,7 +85,14 @@ export default function FormJadwal(p: Props) {
 
   const prodiOptions = prodiOptionsFor(p.catalog, p.isAdmin, p.myProdi);
   const semesterList = semesterListFor(p.catalog, filterProdiId);
-  const mkOptions = mkOptionsFor(p.catalog, filterProdiId, filterSem, form.mataKuliahId);
+  const sudahTerjadwal = mkTerjadwalUntukKelas(p.jadwal, form.kelasId, p.editId);
+  const mkOptions = mkOptionsFor(
+    p.catalog,
+    filterProdiId,
+    filterSem,
+    form.mataKuliahId,
+    sudahTerjadwal
+  );
   const kelasOptions = kelasOptionsFor(p.catalog, filterProdiId, filterSem, form.kelasId);
 
   // Data nonaktif disembunyikan, kecuali yang sedang terpilih (agar entri lama
