@@ -6,9 +6,14 @@ export const MENIT_PER_SKS = 50;
 /** Hari perkuliahan (A4: Senin–Sabtu). Index 0 tidak dipakai. */
 export const DAYS = ["", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
-/** Jam operasional grid, dalam menit sejak 00.00. 07.00–21.00. */
+/**
+ * Jam operasional, dalam menit sejak 00.00 — 07.00 s/d 24.00.
+ * Dipakai grid mingguan maupun pencarian slot kosong. Batas atas 24.00
+ * karena kelas malam memang berjalan sampai menjelang tengah malam;
+ * dulu 21.00, yang membuat slot malam tidak pernah muncul di pencarian.
+ */
 export const JAM_MULAI_OPERASIONAL = 7 * 60; // 420
-export const JAM_SELESAI_OPERASIONAL = 21 * 60; // 1260
+export const JAM_SELESAI_OPERASIONAL = 24 * 60; // 1440
 
 /** Skala pixel per menit untuk rendering grid. */
 export const PX_PER_MENIT = 1.15;

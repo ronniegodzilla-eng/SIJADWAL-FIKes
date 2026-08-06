@@ -38,7 +38,8 @@ export interface SlotResult {
 
 /**
  * Cari slot kosong (PRD §F6) — rentang waktu per hari yang lolos C1–C3
- * untuk kombinasi dosen + kelas + durasi (jam operasional 07.00–21.00).
+ * untuk kombinasi dosen + kelas + durasi, sepanjang jam operasional
+ * (lihat JAM_MULAI/SELESAI_OPERASIONAL di config).
  */
 export function cariSlot(
   cat: Catalog,
@@ -80,8 +81,10 @@ export function cariSlot(
       });
       if (!busy) slots.push({ start, end, label: `${m2t(start)}–${m2t(end)}` });
     }
-    // Ambil representatif tiap ~1 jam agar daftar ringkas.
-    const picked = slots.filter((_, i) => i % 2 === 0).slice(0, 6);
+    // Ambil representatif tiap ~1 jam agar daftar ringkas. Sengaja TIDAK
+    // dibatasi jumlahnya: dulu dipotong 6 teratas, sehingga pada hari yang
+    // paginya kosong slot sore/malam tidak pernah ikut tampil sama sekali.
+    const picked = slots.filter((_, i) => i % 2 === 0);
     count += picked.length;
     rows.push({
       hari: d,
