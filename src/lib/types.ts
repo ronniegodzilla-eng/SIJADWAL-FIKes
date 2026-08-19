@@ -2,7 +2,13 @@
 
 export type Jenjang = "S1" | "S2";
 export type Peran = "petugas" | "admin";
-export type Mode = "offline" | "online";
+/**
+ * Mode pelaksanaan. `hybrid` diperlakukan sama seperti `online`: tidak
+ * memakai ruangan dan karenanya tidak ikut cek bentrok ruangan (C3).
+ * Gunakan helper `tanpaRuangan()` di catalog.ts, jangan bandingkan
+ * langsung dengan "online" saat yang dimaksud "tidak pakai ruangan".
+ */
+export type Mode = "offline" | "online" | "hybrid";
 
 export interface Prodi {
   id: string;

@@ -11,6 +11,7 @@ import {
   kelasById,
   ruanganById,
   dosenShort,
+  labelRuangan,
 } from "./catalog";
 import { MENIT_PER_SKS, BATAS_SKS, BATAS_SESI_BERURUTAN, DAYS } from "./config";
 import { m2t, fmtSks } from "./time";
@@ -27,7 +28,7 @@ function overlaps(aMulai: number, aSelesai: number, b: Jadwal): boolean {
 function describe(cat: Catalog, b: Jadwal): string {
   const mk = mkById(cat, b.mkId);
   const kls = kelasById(cat, b.kelasId);
-  const room = b.mode === "online" ? "ONLINE" : ruanganById(cat, b.ruanganId)?.kode;
+  const room = labelRuangan(cat, b);
   return `${mk?.nama} (${kls?.nama}) ${DAYS[b.hari]} ${m2t(b.jamMulai)}–${m2t(
     b.jamSelesai
   )}, ${room}`;

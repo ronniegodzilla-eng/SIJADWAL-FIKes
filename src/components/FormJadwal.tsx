@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import type { FormDraft, JadwalRaw, Jadwal } from "@/lib/types";
-import { Catalog, mkById } from "@/lib/catalog";
+import { Catalog, mkById, tanpaRuangan } from "@/lib/catalog";
 import { DAYS, MENIT_PER_SKS } from "@/lib/config";
 import { m2t, m2hhmm, hhmm2m } from "@/lib/time";
 import { validate } from "@/lib/validation";
@@ -134,7 +134,7 @@ export default function FormJadwal(p: Props) {
       kelasId: form.kelasId,
       dosenIds: [...form.dosenIds],
       mode: form.mode,
-      ruanganId: form.mode === "offline" ? form.ruanganId || null : null,
+      ruanganId: tanpaRuangan(form.mode) ? null : form.ruanganId || null,
       hari: Number(form.hari),
       jamMulai: form.jamMulai,
       overrideWarnings: overrides,
@@ -294,9 +294,15 @@ export default function FormJadwal(p: Props) {
                   >
                     Online
                   </div>
+                  <div
+                    onClick={() => upd({ mode: "hybrid", ruanganId: "" })}
+                    style={segStyle(form.mode === "hybrid")}
+                  >
+                    Hybrid
+                  </div>
                 </div>
               </div>
-              {form.mode === "offline" ? (
+              {!tanpaRuangan(form.mode) ? (
                 <div>
                   <label style={labelStyle}>Ruangan</label>
                   <Combobox
@@ -321,7 +327,7 @@ export default function FormJadwal(p: Props) {
                       width: "100%",
                     }}
                   >
-                    Mode online — ruangan tidak diperlukan.
+                    Mode {form.mode} — ruangan tidak diperlukan.
                   </div>
                 </div>
               )}

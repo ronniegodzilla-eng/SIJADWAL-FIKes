@@ -6,6 +6,7 @@ import type {
   Kelas,
   Jadwal,
   JadwalRaw,
+  Mode,
 } from "./types";
 import { MENIT_PER_SKS } from "./config";
 
@@ -32,6 +33,23 @@ export function ruanganById(cat: Catalog, id: string | null | undefined) {
 }
 export function prodiById(cat: Catalog, id: string | null | undefined) {
   return cat.prodi.find((p) => p.id === id);
+}
+
+/**
+ * Mode yang tidak memakai ruangan fisik — online maupun hybrid.
+ * Dipakai sebagai ganti perbandingan `mode === "online"` supaya hybrid
+ * otomatis ikut berperilaku sama di seluruh aplikasi.
+ */
+export const tanpaRuangan = (mode: Mode): boolean => mode !== "offline";
+
+/** Label kolom ruangan: kode ruangan, atau nama mode bila tanpa ruangan. */
+export function labelRuangan(
+  cat: Catalog,
+  j: { mode: Mode; ruanganId: string | null },
+  kosong = "-"
+): string {
+  if (tanpaRuangan(j.mode)) return j.mode.toUpperCase();
+  return ruanganById(cat, j.ruanganId)?.kode ?? kosong;
 }
 
 /** Nama dosen ringkas (buang gelar setelah koma). */

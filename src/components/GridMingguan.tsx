@@ -10,6 +10,8 @@ import {
   prodiById,
   dosenById,
   dosenGridLabel,
+  tanpaRuangan,
+  labelRuangan,
 } from "@/lib/catalog";
 import {
   DAYS,
@@ -365,10 +367,7 @@ export default function GridMingguan(p: Props) {
                           .join(", ");
                         const top = (e.jamMulai - gridStart) * PX;
                         const h = (e.jamSelesai - e.jamMulai) * PX;
-                        const room =
-                          e.mode === "online"
-                            ? "ONLINE"
-                            : ruanganById(catalog, e.ruanganId)?.kode;
+                        const room = labelRuangan(catalog, e, "");
                         const blockStyle: CSSProperties = {
                           position: "absolute",
                           left: `calc(${(kolom / totalKolom) * 100}% + 3px)`,
@@ -401,7 +400,7 @@ export default function GridMingguan(p: Props) {
                                 fontSize: 9.5,
                                 fontWeight: 600,
                                 marginTop: 1,
-                                color: e.mode === "online" ? "#8A3FB8" : "#5E6B62",
+                                color: tanpaRuangan(e.mode) ? "#8A3FB8" : "#5E6B62",
                               }}
                             >
                               {room}
@@ -465,13 +464,18 @@ function DetailPanel({
   const pr = prodiById(catalog, sel.prodiId)!;
   const mk = mkById(catalog, sel.mkId);
   const r = ruanganById(catalog, sel.ruanganId);
-  const room = sel.mode === "online" ? "—" : r ? `${r.nama} · ${r.gedung}` : "—";
+  const room = tanpaRuangan(sel.mode) ? "—" : r ? `${r.nama} · ${r.gedung}` : "—";
+  const modeLabel: Record<typeof sel.mode, string> = {
+    offline: "Offline (tatap muka)",
+    online: "Online",
+    hybrid: "Hybrid",
+  };
 
   const rows: [string, string][] = [
     ["Kelas", kelasById(catalog, sel.kelasId)?.nama ?? ""],
     ["Dosen", sel.dosenIds.map((id) => dosenById(catalog, id)?.nama).join(", ")],
     ["Waktu", `${DAYS[sel.hari]}, ${m2t(sel.jamMulai)}–${m2t(sel.jamSelesai)}`],
-    ["Mode", sel.mode === "online" ? "Online" : "Offline (tatap muka)"],
+    ["Mode", modeLabel[sel.mode]],
     ["Ruang", room],
   ];
 

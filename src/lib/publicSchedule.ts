@@ -53,7 +53,7 @@ export interface PublicSesi {
   kelasNama: string;
   dosenIds: string[];
   dosenNama: string[];
-  mode: "offline" | "online";
+  mode: "offline" | "online" | "hybrid";
   ruanganId: string | null;
   ruanganKode: string | null;
   prodiId: string;
@@ -138,7 +138,7 @@ export async function getPublicSchedule(): Promise<PublicSchedule | null> {
       kelasNama: kls?.nama ?? "—",
       dosenIds: dosenIds.map(samarkan),
       dosenNama: dosenIds.map((id) => dosenById.get(id)?.nama ?? "—"),
-      mode: j.mode === "online" ? "online" : "offline",
+      mode: j.mode === "online" || j.mode === "hybrid" ? j.mode : "offline",
       ruanganId,
       ruanganKode: ruanganId ? ruanganById.get(ruanganId)?.kode ?? null : null,
       // Kepemilikan ikut prodi kelas — mata kuliah umum dipakai lintas prodi.

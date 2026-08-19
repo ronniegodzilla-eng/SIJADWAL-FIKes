@@ -283,11 +283,11 @@ function KartuHari({
                     borderRadius: 999,
                     fontSize: 11,
                     fontWeight: 700,
-                    background: s.mode === "online" ? "#F3E9FA" : "#E6F3EB",
-                    color: s.mode === "online" ? "#8A3FB8" : "#0F5D2C",
+                    background: s.mode === "offline" ? "#E6F3EB" : "#F3E9FA",
+                    color: s.mode === "offline" ? "#0F5D2C" : "#8A3FB8",
                   }}
                 >
-                  {s.mode === "online" ? "ONLINE" : s.ruanganKode ?? "—"}
+                  {s.mode === "offline" ? s.ruanganKode ?? "—" : s.mode.toUpperCase()}
                 </span>
               </div>
             </div>

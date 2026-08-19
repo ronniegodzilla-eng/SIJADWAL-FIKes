@@ -3,9 +3,9 @@ import {
   Catalog,
   mkById,
   kelasById,
-  ruanganById,
   prodiById,
   dosenById,
+  labelRuangan,
 } from "./catalog";
 import { DAYS, BATAS_SKS } from "./config";
 import { m2t, fmtSks } from "./time";
@@ -43,8 +43,7 @@ function jadwalRows(cat: Catalog, entries: Jadwal[], opts?: { withKelas?: boolea
     .sort((a, b) => a.hari - b.hari || a.jamMulai - b.jamMulai)
     .map((e) => {
       const mk = mkById(cat, e.mkId);
-      const room =
-        e.mode === "online" ? "ONLINE" : ruanganById(cat, e.ruanganId)?.kode ?? "-";
+      const room = labelRuangan(cat, e);
       const row: (string | number)[] = [
         DAYS[e.hari],
         `${m2t(e.jamMulai)}–${m2t(e.jamSelesai)}`,
