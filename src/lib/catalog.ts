@@ -36,6 +36,13 @@ export function prodiById(cat: Catalog, id: string | null | undefined) {
 }
 
 /**
+ * Entri sudah punya hari & jam. Entri perencanaan (hari = 0) sudah punya
+ * dosen sehingga ikut dihitung di beban SKS, tapi belum bisa muncul di
+ * grid, ekspor, maupun halaman publik karena tidak punya posisi waktu.
+ */
+export const sudahDijadwalkan = (j: { hari: number }): boolean => j.hari >= 1;
+
+/**
  * Mode yang tidak memakai ruangan fisik — online maupun hybrid.
  * Dipakai sebagai ganti perbandingan `mode === "online"` supaya hybrid
  * otomatis ikut berperilaku sama di seluruh aplikasi.

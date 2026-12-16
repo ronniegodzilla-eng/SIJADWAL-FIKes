@@ -1,7 +1,12 @@
 // ── Model data (mengikuti PRD §6) ────────────────────────────────────
 
 export type Jenjang = "S1" | "S2";
-export type Peran = "petugas" | "admin";
+/**
+ * petugas  — menjadwalkan saja, terbatas prodinya.
+ * kaprodi  — petugas + perencanaan dosen + master data prodinya.
+ * admin    — seluruh fakultas, termasuk ruangan, periode & pengguna.
+ */
+export type Peran = "petugas" | "kaprodi" | "admin";
 /**
  * Mode pelaksanaan. `hybrid` diperlakukan sama seperti `online`: tidak
  * memakai ruangan dan karenanya tidak ikut cek bentrok ruangan (C3).
@@ -101,7 +106,12 @@ export interface JadwalRaw {
   dosenIds: string[];
   mode: Mode;
   ruanganId: string | null;
-  /** 1=Senin .. 6=Sabtu */
+  /**
+   * 1=Senin .. 6=Sabtu, atau 0 = belum dijadwalkan (entri hasil
+   * Perencanaan Dosen: pengampunya sudah ditetapkan, jamnya belum).
+   * Pakai helper `sudahDijadwalkan()` di catalog.ts, jangan bandingkan
+   * langsung, supaya maknanya tidak tersebar sebagai angka ajaib.
+   */
   hari: number;
   /** menit sejak 00.00 (mis. 480 = 08.00) */
   jamMulai: number;

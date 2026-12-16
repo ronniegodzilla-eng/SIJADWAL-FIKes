@@ -12,6 +12,7 @@ import {
   dosenGridLabel,
   tanpaRuangan,
   labelRuangan,
+  sudahDijadwalkan,
 } from "@/lib/catalog";
 import {
   DAYS,
@@ -100,12 +101,16 @@ const LEBAR_MIN_KARTU = 158;
 export default function GridMingguan(p: Props) {
   const { catalog, jadwal, viewMode, filterValue } = p;
 
-  const filtered = jadwal.filter((j) => {
+  const cocokFilter = jadwal.filter((j) => {
     if (viewMode === "prodi") return j.prodiId === filterValue;
     if (viewMode === "dosen") return j.dosenIds.includes(filterValue);
     if (viewMode === "ruangan") return j.ruanganId === filterValue;
     return j.kelasId === filterValue;
   });
+  // Entri hasil perencanaan belum punya jam, jadi tidak punya posisi di
+  // grid — disembunyikan, tapi jumlahnya diberitahukan agar tidak terlupa.
+  const filtered = cocokFilter.filter(sudahDijadwalkan);
+  const belumDijadwalkan = cocokFilter.length - filtered.length;
 
   const perHari = [1, 2, 3, 4, 5, 6].map((d) =>
     layoutHari(filtered.filter((e) => e.hari === d))
@@ -250,6 +255,27 @@ export default function GridMingguan(p: Props) {
           </HoverBox>
         )}
       </div>
+
+      {belumDijadwalkan > 0 && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "9px 13px",
+            marginBottom: 14,
+            background: "#EEF2FB",
+            border: "1px solid #CBD9F2",
+            borderRadius: 9,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: "#2A4D8F",
+          }}
+        >
+          {belumDijadwalkan} entri sudah punya dosen tapi belum punya jam — atur jamnya
+          lewat Perencanaan Dosen, atau tambahkan di sini.
+        </div>
+      )}
 
       {meluas && (
         <div

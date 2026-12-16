@@ -9,7 +9,7 @@ interface ApiUser {
   uid: string;
   email: string | null;
   nama: string;
-  peran: "admin" | "petugas";
+  peran: "admin" | "kaprodi" | "petugas";
   prodiId: string | null;
   aktif: boolean;
 }
@@ -221,7 +221,7 @@ export default function UsersPeriode({
                     <div style={{ fontSize: 11, color: "#9AA69E" }}>{u.email}</div>
                   </div>
                   <div>
-                    <span style={roleBadge(u.peran)}>{u.peran === "admin" ? "Admin" : "Petugas"}</span>
+                    <span style={roleBadge(u.peran)}>{labelPeran(u.peran)}</span>
                   </div>
                   <div style={{ fontWeight: 600, color: "#5E6B62" }}>
                     {!u.prodiId ? (
@@ -468,7 +468,7 @@ function CreateForm({
   const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [peran, setPeran] = useState<"admin" | "petugas">("petugas");
+  const [peran, setPeran] = useState<"admin" | "kaprodi" | "petugas">("petugas");
   const [prodiId, setProdiId] = useState(catalog.prodi[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -482,7 +482,7 @@ function CreateForm({
         email,
         password,
         peran,
-        prodiId: peran === "petugas" ? prodiId : null,
+        prodiId: peran === "admin" ? null : prodiId,
       });
       onDone();
     } catch (e) {
@@ -510,12 +510,13 @@ function CreateForm({
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
           <div>
             <label style={labelStyle}>Peran</label>
-            <select value={peran} onChange={(e) => setPeran(e.target.value as "admin" | "petugas")} style={{ ...fieldStyle, cursor: "pointer" }}>
+            <select value={peran} onChange={(e) => setPeran(e.target.value as "admin" | "kaprodi" | "petugas")} style={{ ...fieldStyle, cursor: "pointer" }}>
               <option value="petugas">Petugas</option>
+              <option value="kaprodi">Kaprodi</option>
               <option value="admin">Admin</option>
             </select>
           </div>
-          {peran === "petugas" && (
+          {peran !== "admin" && (
             <div>
               <label style={labelStyle}>Prodi</label>
               <select value={prodiId} onChange={(e) => setProdiId(e.target.value)} style={{ ...fieldStyle, cursor: "pointer" }}>
@@ -560,7 +561,7 @@ function SeedTable({ catalog, seedUsers }: { catalog: Catalog; seedUsers: AppUse
             <div style={{ fontSize: 11, color: "#9AA69E" }}>{u.email}</div>
           </div>
           <div>
-            <span style={roleBadge(u.peran)}>{u.peran === "admin" ? "Admin" : "Petugas"}</span>
+            <span style={roleBadge(u.peran)}>{labelPeran(u.peran)}</span>
           </div>
           <div style={{ textAlign: "right", fontWeight: 600, color: "#5E6B62" }}>
             {u.prodiId ? prodiById(catalog, u.prodiId)?.kode : "—"}
@@ -586,7 +587,7 @@ function EditUserModal({
   onSaved: (pesan: string) => void;
 }) {
   const [nama, setNama] = useState(user.nama);
-  const [peran, setPeran] = useState<"admin" | "petugas">(user.peran);
+  const [peran, setPeran] = useState<"admin" | "kaprodi" | "petugas">(user.peran);
   const [prodiId, setProdiId] = useState(
     user.prodiId ?? catalog.prodi[0]?.id ?? ""
   );
@@ -594,7 +595,7 @@ function EditUserModal({
   const [err, setErr] = useState("");
 
   const pindahProdi =
-    user.peran === "petugas" && peran === "petugas" && prodiId !== user.prodiId;
+    user.peran !== "admin" && peran !== "admin" && prodiId !== user.prodiId;
   const gantiPeran = peran !== user.peran;
 
   async function submit() {
@@ -604,7 +605,7 @@ function EditUserModal({
       const res = await api(`/api/users/${user.uid}`, "PATCH", {
         nama,
         peran,
-        prodiId: peran === "petugas" ? prodiId : null,
+        prodiId: peran === "admin" ? null : prodiId,
       });
       onSaved(
         res.perluLoginUlang
@@ -690,14 +691,15 @@ function EditUserModal({
               <label style={labelStyle}>Peran</label>
               <select
                 value={peran}
-                onChange={(e) => setPeran(e.target.value as "admin" | "petugas")}
+                onChange={(e) => setPeran(e.target.value as "admin" | "kaprodi" | "petugas")}
                 style={{ ...fieldStyle, cursor: "pointer" }}
               >
                 <option value="petugas">Petugas</option>
+              <option value="kaprodi">Kaprodi</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
-            {peran === "petugas" && (
+            {peran !== "admin" && (
               <div>
                 <label style={labelStyle}>Prodi</label>
                 <select
@@ -801,14 +803,20 @@ function miniBtn(bg: string, color: string, border: string): CSSProperties {
   };
 }
 
-function roleBadge(peran: "admin" | "petugas"): CSSProperties {
+function labelPeran(peran: "admin" | "kaprodi" | "petugas"): string {
+  return peran === "admin" ? "Admin" : peran === "kaprodi" ? "Kaprodi" : "Petugas";
+}
+
+function roleBadge(peran: "admin" | "kaprodi" | "petugas"): CSSProperties {
   return {
     display: "inline-block",
     padding: "3px 10px",
     borderRadius: 999,
     fontSize: 11.5,
     fontWeight: 700,
-    background: peran === "admin" ? "#F3E9FA" : "#E6F3EB",
-    color: peran === "admin" ? "#8A3FB8" : "#0F5D2C",
+    background:
+      peran === "admin" ? "#F3E9FA" : peran === "kaprodi" ? "#E7EFFB" : "#E6F3EB",
+    color:
+      peran === "admin" ? "#8A3FB8" : peran === "kaprodi" ? "#2A6FD6" : "#0F5D2C",
   };
 }

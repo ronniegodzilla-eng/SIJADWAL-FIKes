@@ -38,9 +38,14 @@ interface ImportReport {
   totalDocs: number;
 }
 
+/** Tab yang boleh dikelola kaprodi — selebihnya milik fakultas. */
+const TAB_KAPRODI: Tab[] = ["dosen", "mataKuliah", "kelas"];
+
 interface Props {
   catalog: Catalog;
   isAdmin: boolean;
+  isKaprodi: boolean;
+  myProdi: string | null;
   firebaseMode: boolean;
   getToken: () => Promise<string | null>;
   pengaturanFakultas: PengaturanFakultas;
@@ -94,10 +99,29 @@ function toFormValues(tab: Tab, item: AnyItem): Record<string, unknown> {
   }
 }
 
-export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, pengaturanFakultas }: Props) {
+export default function MasterData({
+  catalog,
+  isAdmin,
+  isKaprodi,
+  myProdi,
+  firebaseMode,
+  getToken,
+  pengaturanFakultas,
+}: Props) {
   const [tab, setTab] = useState<Tab>("dosen");
   const [editing, setEditing] = useState<{ item: AnyItem | null } | null>(null);
-  const canManage = isAdmin && firebaseMode;
+  // Kaprodi hanya berwenang pada sebagian tab; sisanya tetap bisa dilihat
+  // tapi tanpa tombol aksi. Server menegakkan hal yang sama (tolakKaprodi).
+  const canManage =
+    firebaseMode && (isAdmin || (isKaprodi && TAB_KAPRODI.includes(tab)));
+  // Dosen dipakai lintas prodi: kaprodi boleh menambah & memperbaiki, tapi
+  // tidak menghapus.
+  const bolehHapus = isAdmin || tab !== "dosen";
+  // Daftar yang dilihat kaprodi dipersempit ke miliknya sendiri.
+  const prodiTerbatas = isAdmin ? null : myProdi;
+  const prodiUntukForm = isAdmin
+    ? catalog.prodi
+    : catalog.prodi.filter((p) => p.id === myProdi);
 
   const api = useCallback(
     async (method: string, path: string, body?: unknown) => {
@@ -142,7 +166,7 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, p
 
   return (
     <>
-      {canManage && <ImportPanel getToken={getToken} />}
+      {isAdmin && firebaseMode && <ImportPanel getToken={getToken} />}
       {isAdmin && !firebaseMode && (
         <div
           style={{
@@ -195,7 +219,11 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, p
           {table.rows.length} data{" "}
           {!isAdmin && (
             <span style={{ color: "#B0803A", fontWeight: 600 }}>
-              · Kelola master data hanya untuk Admin Fakultas
+              {isKaprodi
+                ? TAB_KAPRODI.includes(tab)
+                  ? "· Terbatas pada data prodi Anda"
+                  : "· Data milik fakultas — hubungi Admin Fakultas"
+                : "· Kelola master data hanya untuk Admin Fakultas & Kaprodi"}
             </span>
           )}
         </div>
@@ -262,7 +290,9 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, p
                   bd={row.item.aktif === false ? "#C4E2CE" : "#DDE4DF"}
                   onClick={() => toggleAktif(row.item)}
                 />
-                <MiniBtn label="Hapus" bg="#FDECEC" fg="#C4363B" bd="#F5CACA" onClick={() => remove(row.item)} />
+                {bolehHapus && (
+                  <MiniBtn label="Hapus" bg="#FDECEC" fg="#C4363B" bd="#F5CACA" onClick={() => remove(row.item)} />
+                )}
               </div>
             )}
           </div>
@@ -275,7 +305,7 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, p
       {editing && (
         <MasterForm
           tab={tab}
-          prodiList={catalog.prodi}
+          prodiList={prodiUntukForm}
           itemId={editing.item?.id ?? null}
           initial={editing.item ? toFormValues(tab, editing.item) : null}
           api={api}
@@ -323,7 +353,9 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, p
           { label: "SEM", align: "center" },
           { label: "PRODI", align: "right" },
         ],
-        rows: cat.mk.map((m) => ({
+        rows: cat.mk
+          .filter((m) => !prodiTerbatas || m.prodiIds.includes(prodiTerbatas))
+          .map((m) => ({
           item: m as unknown as AnyItem,
           cells: [
             { text: m.kode, style: strong },
@@ -347,7 +379,9 @@ export default function MasterData({ catalog, isAdmin, firebaseMode, getToken, p
           { label: "SEMESTER", align: "center" },
           { label: "STATUS", align: "right" },
         ],
-        rows: cat.kelas.map((k) => ({
+        rows: cat.kelas
+          .filter((k) => !prodiTerbatas || k.prodiId === prodiTerbatas)
+          .map((k) => ({
           item: k as unknown as AnyItem,
           cells: [
             { text: k.nama, style: strong },

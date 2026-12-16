@@ -51,14 +51,20 @@ export async function POST(req: NextRequest) {
     const email = String(body.email || "").trim();
     const password = String(body.password || "");
     const nama = String(body.nama || "").trim();
-    const peran: "admin" | "petugas" = body.peran === "admin" ? "admin" : "petugas";
-    const prodiId = peran === "petugas" ? String(body.prodiId || "").trim() : null;
+    const peran: "admin" | "kaprodi" | "petugas" =
+      body.peran === "admin" ? "admin" : body.peran === "kaprodi" ? "kaprodi" : "petugas";
+    // Kaprodi & petugas sama-sama terikat satu prodi; admin lintas prodi.
+    const butuhProdi = peran === "petugas" || peran === "kaprodi";
+    const prodiId = butuhProdi ? String(body.prodiId || "").trim() : null;
 
     if (!email || !password) throw new ApiError(400, "Email dan password wajib diisi.");
     if (password.length < 6) throw new ApiError(400, "Password minimal 6 karakter.");
     if (!nama) throw new ApiError(400, "Nama wajib diisi.");
-    if (peran === "petugas" && !prodiId)
-      throw new ApiError(400, "Petugas wajib memiliki prodi.");
+    if (butuhProdi && !prodiId)
+      throw new ApiError(
+        400,
+        `${peran === "kaprodi" ? "Kaprodi" : "Petugas"} wajib memiliki prodi.`
+      );
 
     const user = await adminAuth().createUser({
       email,

@@ -4,6 +4,7 @@ import type { Jadwal } from "@/lib/types";
 import { Catalog } from "@/lib/catalog";
 import { BATAS_SKS } from "@/lib/config";
 import { fmtSks } from "@/lib/time";
+import { hitungBeban } from "@/lib/beban";
 import { rekapBadge, greenBtn } from "@/lib/ui";
 import { exportRekapBeban } from "@/lib/exporter";
 import { HoverBox } from "./primitives";
@@ -23,17 +24,10 @@ export default function RekapBeban({
   jadwal: Jadwal[];
   periodeNama: string;
 }) {
-  const rekap = catalog.dosen
-    .map((d) => {
-      const entries = jadwal.filter((j) => j.dosenIds.includes(d.id));
-      const total = entries.reduce((s, j) => s + j.sksEff, 0);
-      return { d, entri: entries.length, total };
-    })
-    .sort((a, b) => b.total - a.total);
+  const rekap = hitungBeban(catalog, jadwal);
+  const overCount = rekap.filter((r) => r.dibagi > BATAS_SKS).length;
 
-  const overCount = rekap.filter((r) => r.total > BATAS_SKS).length;
-
-  const cols = "40px 2fr 1fr 1fr 1.4fr";
+  const cols = "40px 2fr .8fr 1fr 1fr 1.3fr";
 
   return (
     <>
@@ -70,16 +64,17 @@ export default function RekapBeban({
         >
           <div>#</div>
           <div>DOSEN</div>
-          <div style={{ textAlign: "center" }}>ENTRI</div>
+          <div style={{ textAlign: "center" }}>KELAS</div>
           <div style={{ textAlign: "center" }}>SKS EFEKTIF</div>
+          <div style={{ textAlign: "center" }}>JIKA SENDIRI</div>
           <div style={{ textAlign: "right" }}>STATUS BEBAN</div>
         </div>
         {rekap.map((r, i) => {
-          const over = r.total > BATAS_SKS;
-          const near = r.total > 12 && r.total <= BATAS_SKS;
+          const over = r.dibagi > BATAS_SKS;
+          const near = r.dibagi > 12 && r.dibagi <= BATAS_SKS;
           return (
             <div
-              key={r.d.id}
+              key={r.id}
               style={{
                 display: "grid",
                 gridTemplateColumns: cols,
@@ -91,8 +86,8 @@ export default function RekapBeban({
             >
               <div style={{ color: "#9AA69E", fontWeight: 700 }}>{i + 1}</div>
               <div>
-                <div style={{ fontWeight: 700 }}>{r.d.nama}</div>
-                <div style={{ fontSize: 11, color: "#9AA69E" }}>NIDN {r.d.nidn}</div>
+                <div style={{ fontWeight: 700 }}>{r.nama}</div>
+                <div style={{ fontSize: 11, color: "#9AA69E" }}>NIDN {r.nidn}</div>
               </div>
               <div style={{ textAlign: "center", fontWeight: 600 }}>{r.entri}</div>
               <div
@@ -102,7 +97,13 @@ export default function RekapBeban({
                   color: over ? "#C4363B" : near ? "#C77A00" : "#17251C",
                 }}
               >
-                {fmtSks(r.total)} SKS
+                {fmtSks(r.dibagi)} SKS
+              </div>
+              <div
+                style={{ textAlign: "center", color: "#9AA69E", fontWeight: 600 }}
+                title="SKS bila dosen ini mengampu sendirian seluruh kelas yang sama"
+              >
+                {fmtSks(r.sendiri)} SKS
               </div>
               <div style={{ textAlign: "right" }}>
                 <span style={rekapBadge(over ? "over" : near ? "near" : "ok")}>

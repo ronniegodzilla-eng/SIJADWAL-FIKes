@@ -120,6 +120,7 @@ export async function getPublicSchedule(): Promise<PublicSchedule | null> {
     const m = mkById.get(mkId);
     if (!m) continue; // mata kuliah sudah tidak ada — lewati daripada tampil rusak
 
+    if (Number(j.hari ?? 0) < 1) continue; // belum dijadwalkan — tidak punya waktu
     const kls = kelasById.get(String(j.kelasId ?? ""));
     const jamMulai = Number(j.jamMulai ?? 0);
     const dosenIds = Array.isArray(j.dosenIds) ? (j.dosenIds as string[]) : [];

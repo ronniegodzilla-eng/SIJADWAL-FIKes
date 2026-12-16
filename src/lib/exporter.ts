@@ -6,8 +6,10 @@ import {
   prodiById,
   dosenById,
   labelRuangan,
+  sudahDijadwalkan,
 } from "./catalog";
 import { DAYS, BATAS_SKS } from "./config";
+import { hitungBeban } from "./beban";
 import { m2t, fmtSks } from "./time";
 
 export type ExportKind = "prodi" | "dosen" | "ruangan";
@@ -386,7 +388,9 @@ export async function exportJadwal(
   // judul tab/berkas cetak, sedikit lebih deskriptif.
   const judulKedua = prodi ? `Program Studi ${prodi.nama}` : KIND_LABEL[kind];
   const docTitle = prodi ? `Jadwal ${prodi.kode} — ${prodi.nama}` : KIND_LABEL[kind];
-  const sections = buildSections(cat, jadwal, kind, prodiId);
+  // Dokumen jadwal hanya memuat entri yang sudah punya hari & jam; entri
+  // perencanaan tetap ikut di Rekap Beban Dosen karena bebannya nyata.
+  const sections = buildSections(cat, jadwal.filter(sudahDijadwalkan), kind, prodiId);
   const slugParts = ["sijadwal", kind, prodi?.kode, periodeNama.replace(/[^\w]+/g, "-")].filter(Boolean);
   const slug = slugParts.join("-");
   const closingSignature = kind !== "prodi";
@@ -423,19 +427,19 @@ export async function exportRekapBeban(
   periodeNama: string,
   tanggalCetak: string
 ) {
-  const rekap = cat.dosen
-    .map((d) => {
-      const perProdi = cat.prodi.map((p) =>
-        jadwal
-          .filter((j) => j.dosenIds.includes(d.id) && j.prodiId === p.id)
-          .reduce((s, j) => s + j.sksEff, 0)
-      );
-      const total = perProdi.reduce((a, b) => a + b, 0);
-      return { d, perProdi, total };
-    })
-    .sort((a, b) => b.total - a.total);
+  const rekap = hitungBeban(cat, jadwal).map((b) => ({
+    b,
+    perProdi: cat.prodi.map((p) => b.perProdi[p.id] ?? 0),
+  }));
 
-  const headers = ["#", "Dosen", "NIDN", ...cat.prodi.map((p) => p.kode), "Total SKS"];
+  const headers = [
+    "#",
+    "Dosen",
+    "NIDN",
+    ...cat.prodi.map((p) => p.kode),
+    "Total SKS",
+    "Jika Sendiri",
+  ];
   const head = headers
     .map((h, i) => `<th style="${i >= 3 ? "text-align:center;" : ""}">${escapeHtml(h)}</th>`)
     .join("");
@@ -444,14 +448,15 @@ export async function exportRekapBeban(
         .map((r, i) => {
           const cells = [
             String(i + 1),
-            r.d.nama,
-            r.d.nidn,
+            r.b.nama,
+            r.b.nidn,
             ...r.perProdi.map((v) => (v > 0 ? fmtSks(v) : "—")),
           ];
-          const over = r.total > BATAS_SKS;
-          const totalCell = `<td style="text-align:center;font-weight:700;${
-            over ? "color:#c4363b;" : ""
-          }">${escapeHtml(fmtSks(r.total))} SKS</td>`;
+          const over = r.b.dibagi > BATAS_SKS;
+          const totalCell =
+            `<td style="text-align:center;font-weight:700;${over ? "color:#c4363b;" : ""}">` +
+            `${escapeHtml(fmtSks(r.b.dibagi))} SKS</td>` +
+            `<td style="text-align:center;color:#666;">${escapeHtml(fmtSks(r.b.sendiri))} SKS</td>`;
           return `<tr>${cells
             .map((c, ci) => `<td style="${ci >= 3 ? "text-align:center;" : ""}">${escapeHtml(c)}</td>`)
             .join("")}${totalCell}</tr>`;

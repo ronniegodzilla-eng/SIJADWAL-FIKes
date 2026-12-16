@@ -6,7 +6,7 @@ import { auth, firebaseEnabled } from "@/lib/firebase";
 
 export interface RoleClaims {
   admin: boolean;
-  peran: "admin" | "petugas";
+  peran: "admin" | "kaprodi" | "petugas";
   prodiId: string | null;
 }
 
@@ -34,7 +34,9 @@ export function useAuth() {
           const c = res.claims;
           setClaims({
             admin: c.admin === true,
-            peran: (c.peran as "admin" | "petugas") || (c.admin ? "admin" : "petugas"),
+            peran:
+              (c.peran as "admin" | "kaprodi" | "petugas") ||
+              (c.admin ? "admin" : "petugas"),
             prodiId: (c.prodiId as string) ?? null,
           });
         } else {

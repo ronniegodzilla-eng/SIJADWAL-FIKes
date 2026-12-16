@@ -1,0 +1,563 @@
+"use client";
+
+import { useMemo, useState, type CSSProperties } from "react";
+import type { Jadwal, JadwalRaw, MataKuliah } from "@/lib/types";
+import { Catalog, dosenById, sudahDijadwalkan } from "@/lib/catalog";
+import { BATAS_SKS, DAYS } from "@/lib/config";
+import { m2t, fmtSks } from "@/lib/time";
+import { hitungBeban } from "@/lib/beban";
+import { prodiOptionsFor, semesterListFor, type SemFilter } from "@/lib/mkFilter";
+import { ProdiSemesterPicker } from "./ProdiSemesterPicker";
+import { DosenPicker } from "./DosenPicker";
+import { HoverBox } from "./primitives";
+import { card, greenBtn } from "@/lib/ui";
+
+// Perencanaan pengampu & tim teaching (matriks mata kuliah x kelas).
+//
+// Mengedit entri jadwal yang sama dengan Grid Mingguan — bukan salinan —
+// sehingga beban SKS di sini, di Rekap Beban Dosen, dan di ekspor selalu
+// satu angka. Entri yang dibuat dari sini belum punya jam (hari = 0);
+// jamnya diisi belakangan lewat Grid Mingguan atau Cari Slot Kosong.
+
+interface Props {
+  catalog: Catalog;
+  jadwal: Jadwal[];
+  isAdmin: boolean;
+  myProdi: string | null;
+  readOnly?: boolean;
+  onSimpan: (entry: JadwalRaw) => Promise<void>;
+  onHapus: (id: string) => Promise<void>;
+}
+
+/** Kunci identitas satu tim pengampu, tidak bergantung urutan. */
+const kunciTim = (ids: string[]) => [...ids].sort().join("+");
+
+/** "K3-1A1" -> "1A1" supaya kolom matriks tetap sempit. */
+const kelasPendek = (nama: string) => nama.replace(/^[^-]*-/, "");
+
+const th: CSSProperties = {
+  padding: "7px 8px",
+  fontSize: 11,
+  fontWeight: 700,
+  color: "#6B776F",
+  borderBottom: "1px solid #E9EDEA",
+  whiteSpace: "nowrap",
+};
+const td: CSSProperties = {
+  padding: "6px 8px",
+  fontSize: 12.5,
+  borderBottom: "1px solid #F2F4F2",
+};
+
+export default function PerencanaanDosen(p: Props) {
+  const { catalog, jadwal } = p;
+  const bisaUbah = !p.readOnly;
+
+  const prodiOptions = prodiOptionsFor(catalog, p.isAdmin, p.myProdi);
+  const [prodiId, setProdiId] = useState(p.myProdi ?? catalog.prodi[0]?.id ?? "");
+  const semesterList = semesterListFor(catalog, prodiId);
+  const [sem, setSem] = useState<SemFilter>(semesterList[0] ?? "");
+  const [cariDosen, setCariDosen] = useState("");
+  const [tambahUntukMk, setTambahUntukMk] = useState<MataKuliah | null>(null);
+  const [sibuk, setSibuk] = useState(false);
+  /** Tim yang baru ditambahkan tapi belum punya satu pun kelas. */
+  const [timDraf, setTimDraf] = useState<Record<string, string[][]>>({});
+
+  function gantiProdi(v: string) {
+    setProdiId(v);
+    const daftar = semesterListFor(catalog, v);
+    setSem(daftar[0] ?? "");
+    setTimDraf({});
+  }
+
+  const mkList = useMemo(
+    () =>
+      catalog.mk
+        .filter((m) => m.prodiIds.includes(prodiId))
+        .filter((m) => sem === "" || m.sem === sem)
+        .filter((m) => m.aktif !== false)
+        .sort((a, b) => a.kode.localeCompare(b.kode)),
+    [catalog.mk, prodiId, sem]
+  );
+  const kelasList = useMemo(
+    () =>
+      catalog.kelas
+        .filter((k) => k.prodiId === prodiId)
+        .filter((k) => sem === "" || k.sem === sem)
+        .filter((k) => k.aktif !== false)
+        .sort((a, b) => a.nama.localeCompare(b.nama, "id", { numeric: true })),
+    [catalog.kelas, prodiId, sem]
+  );
+
+  const beban = useMemo(() => hitungBeban(catalog, jadwal), [catalog, jadwal]);
+  const bebanTampil = beban
+    .filter((b) => b.entri > 0 || b.nama.toLowerCase().includes(cariDosen.toLowerCase()))
+    .filter((b) => !cariDosen || b.nama.toLowerCase().includes(cariDosen.toLowerCase()));
+  const jumlahLewat = beban.filter((b) => b.dibagi > BATAS_SKS).length;
+
+  /** Entri untuk satu sel matriks (satu mata kuliah pada satu kelas). */
+  const entriSel = (mkId: string, kelasId: string) =>
+    jadwal.find((j) => j.mkId === mkId && j.kelasId === kelasId);
+
+  /** Baris pengampu untuk satu mata kuliah: dari entri + tim draf. */
+  function barisTim(m: MataKuliah) {
+    const peta = new Map<string, { ids: string[]; kelas: Map<string, Jadwal> }>();
+    for (const k of kelasList) {
+      const e = entriSel(m.id, k.id);
+      if (!e || !e.dosenIds.length) continue;
+      const kunci = kunciTim(e.dosenIds);
+      if (!peta.has(kunci)) peta.set(kunci, { ids: [...e.dosenIds], kelas: new Map() });
+      peta.get(kunci)!.kelas.set(k.id, e);
+    }
+    for (const ids of timDraf[m.id] ?? []) {
+      const kunci = kunciTim(ids);
+      if (!peta.has(kunci)) peta.set(kunci, { ids, kelas: new Map() });
+    }
+    return [...peta.values()];
+  }
+
+  async function klikSel(m: MataKuliah, timIds: string[], kelasId: string) {
+    if (!bisaUbah || sibuk) return;
+    const ada = entriSel(m.id, kelasId);
+    const milikTimIni = ada && kunciTim(ada.dosenIds) === kunciTim(timIds);
+
+    if (ada && milikTimIni) {
+      if (sudahDijadwalkan(ada)) {
+        const ok = window.confirm(
+          `Entri ini sudah dijadwalkan ${DAYS[ada.hari]} ${m2t(ada.jamMulai)}–${m2t(
+            ada.jamSelesai
+          )}.\n\nMelepas pengampunya berarti menghapus entri itu beserta jamnya. Lanjutkan?`
+        );
+        if (!ok) return;
+      }
+      setSibuk(true);
+      try {
+        await p.onHapus(ada.id);
+      } finally {
+        setSibuk(false);
+      }
+      return;
+    }
+
+    setSibuk(true);
+    try {
+      const raw: JadwalRaw = ada
+        ? {
+            // Pindah pengampu — hari, jam, ruangan dipertahankan apa adanya.
+            id: ada.id,
+            mkId: ada.mkId,
+            kelasId: ada.kelasId,
+            dosenIds: [...timIds],
+            mode: ada.mode,
+            ruanganId: ada.ruanganId,
+            hari: ada.hari,
+            jamMulai: ada.jamMulai,
+            overrideWarnings: ada.overrideWarnings,
+          }
+        : {
+            // Entri baru: pengampu sudah jelas, jamnya menyusul.
+            id: `j${Date.now()}`,
+            mkId: m.id,
+            kelasId,
+            dosenIds: [...timIds],
+            mode: "offline",
+            ruanganId: null,
+            hari: 0,
+            jamMulai: 0,
+          };
+      await p.onSimpan(raw);
+    } finally {
+      setSibuk(false);
+    }
+  }
+
+  const belumPilihSemester = sem === "";
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 18, alignItems: "start" }}>
+      {/* ── Matriks ─────────────────────────────────────────────── */}
+      <div style={{ minWidth: 0 }}>
+        <div style={{ ...card, padding: 16, marginBottom: 16 }}>
+          <ProdiSemesterPicker
+            prodiOptions={prodiOptions}
+            prodiId={prodiId}
+            onProdiChange={gantiProdi}
+            semesterList={semesterList}
+            sem={sem}
+            onSemChange={(s) => setSem(s)}
+            prodiLocked={!p.isAdmin}
+          />
+          <div style={{ fontSize: 12, color: "#6B776F", marginTop: 12, lineHeight: 1.5 }}>
+            Klik kotak untuk menetapkan pengampu pada kelas itu. Kotak bertanda ✓ milik baris
+            tersebut — klik lagi untuk melepas. Kotak bertitik berarti kelas itu sudah diampu
+            tim lain; mengkliknya memindahkan kelas tersebut ke baris ini.
+          </div>
+        </div>
+
+        {p.readOnly && (
+          <div
+            style={{
+              ...card,
+              padding: "10px 14px",
+              marginBottom: 14,
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: "#A87400",
+              background: "#FBF3E0",
+              border: "1px solid #ECDCB0",
+            }}
+          >
+            Periode non-aktif — perencanaan hanya bisa dilihat.
+          </div>
+        )}
+
+        {belumPilihSemester ? (
+          <div style={{ ...card, padding: 40, textAlign: "center", color: "#9AA69E", fontSize: 13 }}>
+            Pilih semester dulu — matriks seluruh semester sekaligus terlalu lebar untuk dibaca.
+          </div>
+        ) : mkList.length === 0 || kelasList.length === 0 ? (
+          <div style={{ ...card, padding: 40, textAlign: "center", color: "#9AA69E", fontSize: 13 }}>
+            Belum ada mata kuliah atau kelas pada prodi &amp; semester ini.
+          </div>
+        ) : (
+          mkList.map((m) => {
+            const tim = barisTim(m);
+            const terisi = kelasList.filter((k) => entriSel(m.id, k.id)).length;
+            return (
+              <div key={m.id} style={{ ...card, marginBottom: 14, overflow: "hidden" }}>
+                {/* Ringkasan mata kuliah — angka yang diminta di perencanaan */}
+                <div
+                  style={{
+                    padding: "12px 16px",
+                    background: "#FAFBFA",
+                    borderBottom: "1px solid #E9EDEA",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 200 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800 }}>{m.nama}</div>
+                    <div style={{ fontSize: 11.5, color: "#9AA69E", marginTop: 1 }}>
+                      {m.kode} · {m.sks} SKS
+                    </div>
+                  </div>
+                  <Angka label="Kelas" nilai={`${terisi}/${kelasList.length}`} />
+                  <Angka label="Total SKS" nilai={fmtSks(terisi * m.sks)} />
+                  <Angka label="Pengampu" nilai={String(tim.length)} />
+                  {bisaUbah && (
+                    <HoverBox
+                      as="button"
+                      onClick={() => setTambahUntukMk(m)}
+                      style={{ ...greenBtn, padding: "7px 12px", fontSize: 12 }}
+                      hoverStyle={{ background: "#167C3C" }}
+                    >
+                      + Pengampu
+                    </HoverBox>
+                  )}
+                </div>
+
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                    <thead>
+                      <tr>
+                        <th style={{ ...th, textAlign: "left", minWidth: 210 }}>DOSEN / TIM</th>
+                        <th style={{ ...th, textAlign: "center" }}>SKS</th>
+                        {kelasList.map((k) => (
+                          <th key={k.id} style={{ ...th, textAlign: "center", minWidth: 44 }} title={k.nama}>
+                            {kelasPendek(k.nama)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tim.length === 0 && (
+                        <tr>
+                          <td
+                            style={{ ...td, color: "#B0B9B2", fontStyle: "italic" }}
+                            colSpan={kelasList.length + 2}
+                          >
+                            Belum ada pengampu — tekan “+ Pengampu” lalu klik kelasnya.
+                          </td>
+                        </tr>
+                      )}
+                      {tim.map((t) => {
+                        const sksTim = t.kelas.size * (m.sks / Math.max(t.ids.length, 1));
+                        return (
+                          <tr key={kunciTim(t.ids)}>
+                            <td style={{ ...td, fontWeight: 600 }}>
+                              {t.ids.map((id) => dosenById(catalog, id)?.nama ?? id).join(" / ")}
+                              {t.ids.length > 1 && (
+                                <span style={{ color: "#8A3FB8", fontSize: 11, fontWeight: 700 }}>
+                                  {" "}
+                                  · tim
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ ...td, textAlign: "center", fontWeight: 800 }}>
+                              {fmtSks(sksTim)}
+                            </td>
+                            {kelasList.map((k) => {
+                              const ada = entriSel(m.id, k.id);
+                              const milik = ada && kunciTim(ada.dosenIds) === kunciTim(t.ids);
+                              const lain = ada && !milik;
+                              const terjadwal = ada ? sudahDijadwalkan(ada) : false;
+                              return (
+                                <td key={k.id} style={{ ...td, textAlign: "center", padding: 3 }}>
+                                  <HoverBox
+                                    onClick={() => klikSel(m, t.ids, k.id)}
+                                    title={
+                                      milik
+                                        ? terjadwal
+                                          ? `${k.nama} · sudah dijadwalkan ${DAYS[ada!.hari]} ${m2t(
+                                              ada!.jamMulai
+                                            )} — klik untuk melepas`
+                                          : `${k.nama} · belum dijadwalkan — klik untuk melepas`
+                                        : lain
+                                        ? `${k.nama} diampu ${ada!.dosenIds
+                                            .map((id) => dosenById(catalog, id)?.nama ?? id)
+                                            .join(" / ")} — klik untuk memindahkan ke baris ini`
+                                        : `${k.nama} belum ada pengampu — klik untuk menugaskan`
+                                    }
+                                    style={{
+                                      height: 26,
+                                      borderRadius: 6,
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      fontSize: 12,
+                                      fontWeight: 800,
+                                      cursor: bisaUbah ? "pointer" : "default",
+                                      // Dipisah (bukan shorthand `border`) karena
+                                      // hoverStyle hanya mengubah borderColor —
+                                      // mencampur keduanya bikin React protes.
+                                      borderWidth: 1,
+                                      borderStyle: "solid",
+                                      borderColor: milik ? "#C4E2CE" : "#E9EDEA",
+                                      background: milik ? "#E6F3EB" : "#fff",
+                                      color: milik ? "#0F5D2C" : "#C6D0C9",
+                                    }}
+                                    hoverStyle={bisaUbah ? { borderColor: "#1B8A43" } : {}}
+                                  >
+                                    {milik ? (terjadwal ? "✓" : "◍") : lain ? "·" : ""}
+                                  </HoverBox>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* ── Panel beban ─────────────────────────────────────────── */}
+      <div style={{ ...card, padding: 16, position: "sticky", top: 16 }}>
+        <div style={{ fontSize: 14, fontWeight: 800 }}>Beban Dosen</div>
+        <div style={{ fontSize: 11.5, color: "#6B776F", marginTop: 2, lineHeight: 1.5 }}>
+          Lintas prodi, termasuk yang belum dijadwalkan. Batas {BATAS_SKS} SKS.
+        </div>
+        <div
+          style={{
+            margin: "10px 0 12px",
+            padding: "8px 11px",
+            borderRadius: 8,
+            fontSize: 12,
+            fontWeight: 700,
+            background: jumlahLewat ? "#FDECEC" : "#E6F3EB",
+            color: jumlahLewat ? "#C4363B" : "#0F5D2C",
+          }}
+        >
+          {jumlahLewat
+            ? `${jumlahLewat} dosen melebihi ${BATAS_SKS} SKS`
+            : `Semua dosen dalam batas ${BATAS_SKS} SKS`}
+        </div>
+
+        <input
+          value={cariDosen}
+          onChange={(e) => setCariDosen(e.target.value)}
+          placeholder="Cari dosen…"
+          style={{
+            width: "100%",
+            padding: "8px 11px",
+            border: "1px solid #DDE4DF",
+            borderRadius: 8,
+            fontSize: 12.5,
+            outline: "none",
+            marginBottom: 10,
+          }}
+        />
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 46px 46px",
+            gap: 4,
+            fontSize: 10,
+            fontWeight: 700,
+            color: "#9AA69E",
+            padding: "0 2px 6px",
+          }}
+        >
+          <div>DOSEN</div>
+          <div style={{ textAlign: "right" }}>DIBAGI</div>
+          <div style={{ textAlign: "right" }}>SENDIRI</div>
+        </div>
+
+        <div style={{ maxHeight: 520, overflowY: "auto" }}>
+          {bebanTampil.length === 0 && (
+            <div style={{ fontSize: 12, color: "#B0B9B2", padding: "8px 2px" }}>
+              Tidak ada dosen cocok.
+            </div>
+          )}
+          {bebanTampil.map((b) => {
+            const lewat = b.dibagi > BATAS_SKS;
+            const hemat = b.sendiri - b.dibagi;
+            return (
+              <div
+                key={b.id}
+                title={
+                  hemat > 0
+                    ? `Tim teaching menurunkan beban ${fmtSks(hemat)} SKS (${b.entri} kelas)`
+                    : `${b.entri} kelas, diampu sendiri`
+                }
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 46px 46px",
+                  gap: 4,
+                  alignItems: "center",
+                  padding: "6px 2px",
+                  borderBottom: "1px solid #F2F4F2",
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {b.nama}
+                </div>
+                <div
+                  style={{
+                    textAlign: "right",
+                    fontWeight: 800,
+                    color: lewat ? "#C4363B" : "#17251C",
+                  }}
+                >
+                  {fmtSks(b.dibagi)}
+                </div>
+                <div style={{ textAlign: "right", color: "#9AA69E" }}>{fmtSks(b.sendiri)}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {tambahUntukMk && (
+        <ModalTambahPengampu
+          mk={tambahUntukMk}
+          catalog={catalog}
+          onClose={() => setTambahUntukMk(null)}
+          onTambah={(ids) => {
+            setTimDraf((s) => ({
+              ...s,
+              [tambahUntukMk.id]: [...(s[tambahUntukMk.id] ?? []), ids],
+            }));
+            setTambahUntukMk(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Angka({ label, nilai }: { label: string; nilai: string }) {
+  return (
+    <div style={{ textAlign: "center", minWidth: 62 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, color: "#9AA69E" }}>{label}</div>
+      <div style={{ fontSize: 14, fontWeight: 800, marginTop: 1 }}>{nilai}</div>
+    </div>
+  );
+}
+
+function ModalTambahPengampu({
+  mk,
+  catalog,
+  onClose,
+  onTambah,
+}: {
+  mk: MataKuliah;
+  catalog: Catalog;
+  onClose: () => void;
+  onTambah: (ids: string[]) => void;
+}) {
+  const [ids, setIds] = useState<string[]>([]);
+  const dosenAktif = catalog.dosen.filter((d) => d.aktif !== false);
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 60,
+        background: "rgba(15,40,25,.42)",
+        display: "flex",
+        alignItems: "flex-start",
+        justifyContent: "center",
+        padding: "70px 20px",
+        overflow: "auto",
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "100%", maxWidth: 460, background: "#fff", borderRadius: 16, padding: 22 }}
+      >
+        <div style={{ fontSize: 16, fontWeight: 800 }}>Tambah pengampu</div>
+        <div style={{ fontSize: 12, color: "#6B776F", margin: "2px 0 16px" }}>
+          {mk.nama} · {mk.sks} SKS. Pilih lebih dari satu dosen untuk tim teaching — SKS-nya
+          dibagi rata antar anggota.
+        </div>
+
+        <DosenPicker dosen={dosenAktif} selectedIds={ids} onChange={setIds} />
+
+        <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
+          <HoverBox
+            as="button"
+            onClick={() => ids.length && onTambah(ids)}
+            style={{
+              ...greenBtn,
+              flex: 1,
+              justifyContent: "center",
+              opacity: ids.length ? 1 : 0.5,
+              cursor: ids.length ? "pointer" : "not-allowed",
+            }}
+            hoverStyle={ids.length ? { background: "#167C3C" } : {}}
+          >
+            Tambahkan
+          </HoverBox>
+          <HoverBox
+            as="button"
+            onClick={onClose}
+            style={{
+              padding: "11px 16px",
+              background: "#fff",
+              color: "#5E6B62",
+              border: "1px solid #DDE4DF",
+              borderRadius: 9,
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+            hoverStyle={{ background: "#F1F4F2" }}
+          >
+            Batal
+          </HoverBox>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -80,6 +80,47 @@ export const MASTER_SPEC: Record<string, CrudSpec> = {
 export const isMasterCollection = (c: string): c is keyof typeof MASTER_SPEC =>
   c in MASTER_SPEC;
 
+/**
+ * Apakah kaprodi suatu prodi boleh menyentuh satu record master.
+ * Mengembalikan `null` bila boleh, atau alasan penolakan bila tidak.
+ *
+ * Dipanggil dua kali saat mengubah record: sekali atas data LAMA (supaya
+ * kaprodi tidak bisa mengubah milik prodi lain) dan sekali atas data BARU
+ * (supaya tidak bisa mengalihkan miliknya ke prodi lain, atau sebaliknya
+ * mengklaim milik prodi lain menjadi miliknya).
+ */
+export function tolakKaprodi(
+  collection: string,
+  data: Record<string, unknown>,
+  prodiId: string | null
+): string | null {
+  if (!prodiId) return "Akun kaprodi belum terhubung ke prodi mana pun.";
+
+  // Dosen adalah kolam bersama fakultas: boleh ditambah & diperbaiki siapa
+  // pun kaprodi, tapi penghapusannya ditolak terpisah di rute DELETE
+  // karena satu dosen bisa dipakai banyak prodi.
+  if (collection === "dosen") return null;
+
+  if (collection === "mataKuliah") {
+    const ids = Array.isArray(data.prodiIds)
+      ? (data.prodiIds as unknown[]).map((x) => String(x))
+      : [String(data.prodiId ?? "")].filter(Boolean);
+    if (!ids.length) return "Mata kuliah belum punya prodi.";
+    return ids.every((p) => p === prodiId)
+      ? null
+      : "Kaprodi hanya boleh mengelola mata kuliah milik prodinya sendiri. Mata kuliah umum lintas prodi diatur Admin Fakultas.";
+  }
+
+  if (collection === "kelas") {
+    return String(data.prodiId ?? "") === prodiId
+      ? null
+      : "Kaprodi hanya boleh mengelola kelas prodinya sendiri.";
+  }
+
+  // prodi, ruangan: milik fakultas.
+  return "Kaprodi tidak berwenang mengubah data ini — hubungi Admin Fakultas.";
+}
+
 const isEmpty = (v: unknown) =>
   v === undefined ||
   v === null ||

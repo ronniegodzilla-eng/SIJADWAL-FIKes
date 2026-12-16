@@ -258,6 +258,7 @@ export default function FormJadwal(p: Props) {
                   onChange={(e) => upd({ hari: Number(e.target.value) })}
                   style={selStyle}
                 >
+                  {form.hari === 0 && <option value={0}>— belum dijadwalkan —</option>}
                   {[1, 2, 3, 4, 5, 6].map((d) => (
                     <option key={d} value={d}>
                       {DAYS[d]}

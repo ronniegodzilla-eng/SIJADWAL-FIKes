@@ -24,12 +24,18 @@ export async function PATCH(
     const body = await req.json();
 
     const nama = String(body.nama || "").trim();
-    const peran: "admin" | "petugas" = body.peran === "admin" ? "admin" : "petugas";
-    const prodiId = peran === "petugas" ? String(body.prodiId || "").trim() : null;
+    const peran: "admin" | "kaprodi" | "petugas" =
+      body.peran === "admin" ? "admin" : body.peran === "kaprodi" ? "kaprodi" : "petugas";
+    // Kaprodi & petugas sama-sama terikat satu prodi; admin lintas prodi.
+    const butuhProdi = peran === "petugas" || peran === "kaprodi";
+    const prodiId = butuhProdi ? String(body.prodiId || "").trim() : null;
 
     if (!nama) throw new ApiError(400, "Nama wajib diisi.");
-    if (peran === "petugas" && !prodiId)
-      throw new ApiError(400, "Petugas wajib memiliki prodi.");
+    if (butuhProdi && !prodiId)
+      throw new ApiError(
+        400,
+        `${peran === "kaprodi" ? "Kaprodi" : "Petugas"} wajib memiliki prodi.`
+      );
 
     if (prodiId) {
       const prodi = await adminDb().collection("prodi").doc(prodiId).get();

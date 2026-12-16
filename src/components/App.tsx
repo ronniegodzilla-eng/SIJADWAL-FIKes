@@ -18,14 +18,16 @@ import Ekspor from "./Ekspor";
 import UsersPeriode from "./UsersPeriode";
 import { Footer } from "./Footer";
 import ChangePasswordModal from "./ChangePasswordModal";
+import PerencanaanDosen from "./PerencanaanDosen";
 
-type Screen = "grid" | "slot" | "rekap" | "master" | "ekspor" | "users";
+type Screen = "grid" | "slot" | "rencana" | "rekap" | "master" | "ekspor" | "users";
 type ViewMode = "prodi" | "dosen" | "ruangan" | "kelas";
-type Role = "admin" | "petugas";
+type Role = "admin" | "kaprodi" | "petugas";
 
 const TITLES: Record<Screen, [string, string]> = {
   grid: ["Grid Jadwal Mingguan", "Okupansi lintas prodi · periode aktif"],
   slot: ["Cari Slot Kosong", "Temukan waktu bebas bentrok untuk dosen + kelas"],
+  rencana: ["Perencanaan Dosen", "Bagi pengampu & tim teaching sebelum jamnya diatur"],
   rekap: ["Rekap Beban Dosen", "Akumulasi SKS efektif lintas prodi"],
   master: ["Master Data", "Data acuan penjadwalan fakultas"],
   ekspor: ["Ekspor Jadwal", "Cetak per prodi, dosen, atau ruangan"],
@@ -65,6 +67,14 @@ export default function App() {
   const firebaseMode = authState.firebaseEnabled;
   // Mode Firebase: peran dari custom claims. Mode demo: dari sakelar bilah atas.
   const isAdmin = firebaseMode ? authState.claims?.admin === true : role === "admin";
+  const peran: Role = firebaseMode
+    ? (authState.claims?.peran as Role) ?? "petugas"
+    : role;
+  const isKaprodi = !isAdmin && peran === "kaprodi";
+  // Kaprodi & admin merencanakan pengampu dan mengisi master data prodinya;
+  // petugas hanya menjadwalkan.
+  const bisaRencana = isAdmin || isKaprodi;
+  const bisaKelolaMaster = isAdmin || isKaprodi;
   const myProdi = firebaseMode
     ? authState.claims?.prodiId ?? null
     : isAdmin
@@ -87,7 +97,9 @@ export default function App() {
   const prodiKode = myProdi
     ? data.prodi.find((p) => p.id === myProdi)?.kode ?? myProdi
     : null;
-  const roleLabel = isAdmin ? "Admin Fakultas" : `Petugas Prodi ${prodiKode ?? ""}`.trim();
+  const roleLabel = isAdmin
+    ? "Admin Fakultas"
+    : `${isKaprodi ? "Kaprodi" : "Petugas"} Prodi ${prodiKode ?? ""}`.trim();
 
   // Nilai filter dengan fallback ke item pertama bila id tersimpan tak ada lagi
   // (mis. setelah data demo diganti data asli).
@@ -161,6 +173,9 @@ export default function App() {
   const navItems: { id: Screen; label: string; icon: JSX.Element; adminOnly?: boolean }[] = [
     { id: "grid", label: "Grid Mingguan", icon: <IconGrid /> },
     { id: "slot", label: "Cari Slot Kosong", icon: <IconSearch /> },
+    ...(bisaRencana
+      ? [{ id: "rencana" as Screen, label: "Perencanaan Dosen", icon: <IconPlan /> }]
+      : []),
     { id: "rekap", label: "Rekap Beban Dosen", icon: <IconChart /> },
   ];
   const dataItems: { id: Screen; label: string; icon: JSX.Element; adminOnly?: boolean }[] = [
@@ -404,18 +419,26 @@ export default function App() {
           ) : (
             // Mode demo: sakelar peran untuk mencoba kedua sudut pandang.
             <div style={{ display: "flex", background: "#F1F4F2", borderRadius: 9, padding: 3 }}>
-              <div onClick={() => setRole("admin")} style={roleBtn(isAdmin)}>
-                Admin
-              </div>
-              <div
-                onClick={() => {
-                  setRole("petugas");
-                  if (screen === "users") setScreen("grid");
-                }}
-                style={roleBtn(!isAdmin)}
-              >
-                Petugas K3
-              </div>
+              {(
+                [
+                  ["admin", "Admin"],
+                  ["kaprodi", "Kaprodi K3"],
+                  ["petugas", "Petugas K3"],
+                ] as [Role, string][]
+              ).map(([r, label]) => (
+                <div
+                  key={r}
+                  onClick={() => {
+                    setRole(r);
+                    // Jangan tertinggal di layar yang tak lagi boleh dibuka.
+                    if (r !== "admin" && screen === "users") setScreen("grid");
+                    if (r === "petugas" && screen === "rencana") setScreen("grid");
+                  }}
+                  style={roleBtn(role === r)}
+                >
+                  {label}
+                </div>
+              ))}
             </div>
           )}
         </header>
@@ -450,6 +473,17 @@ export default function App() {
               onUseSlot={useSlot}
             />
           )}
+          {screen === "rencana" && bisaRencana && (
+            <PerencanaanDosen
+              catalog={data.catalog}
+              jadwal={data.jadwal}
+              isAdmin={isAdmin}
+              myProdi={myProdi}
+              readOnly={readOnlyPeriode}
+              onSimpan={data.saveJadwal}
+              onHapus={data.deleteJadwal}
+            />
+          )}
           {screen === "rekap" && (
             <RekapBeban
               catalog={data.catalog}
@@ -461,6 +495,8 @@ export default function App() {
             <MasterData
               catalog={data.catalog}
               isAdmin={isAdmin}
+              isKaprodi={isKaprodi}
+              myProdi={myProdi}
               firebaseMode={firebaseMode}
               getToken={authState.getToken}
               pengaturanFakultas={data.pengaturanFakultas}
@@ -589,6 +625,14 @@ function IconSearch() {
     <svg {...iconProps}>
       <circle cx="11" cy="11" r="7" />
       <path d="M21 21l-4-4M11 8v3l2 1" />
+    </svg>
+  );
+}
+function IconPlan() {
+  return (
+    <svg {...iconProps}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 9h18M9 9v12M15 9v12" />
     </svg>
   );
 }
