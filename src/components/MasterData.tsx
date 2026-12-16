@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Catalog, prodiById } from "@/lib/catalog";
 import { MASTER_SPEC } from "@/lib/masterCrud";
 import type { PengaturanFakultas } from "@/lib/types";
+import NaikkanSemester from "./NaikkanSemester";
 import { HoverBox } from "./primitives";
 import { Combobox } from "./Combobox";
 import { greenBtn } from "@/lib/ui";
@@ -110,6 +111,9 @@ export default function MasterData({
 }: Props) {
   const [tab, setTab] = useState<Tab>("dosen");
   const [editing, setEditing] = useState<{ item: AnyItem | null } | null>(null);
+  // Prodi yang semesternya akan dinaikkan; kaprodi terkunci ke prodinya.
+  const [naikProdi, setNaikProdi] = useState(myProdi ?? catalog.prodi[0]?.id ?? "");
+  const [naikBuka, setNaikBuka] = useState(false);
   // Kaprodi hanya berwenang pada sebagian tab; sisanya tetap bisa dilihat
   // tapi tanpa tombol aksi. Server menegakkan hal yang sama (tolakKaprodi).
   const canManage =
@@ -227,6 +231,48 @@ export default function MasterData({
             </span>
           )}
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {canManage && tab === "kelas" && (
+          <>
+            {isAdmin && (
+              <select
+                value={naikProdi}
+                onChange={(e) => setNaikProdi(e.target.value)}
+                title="Prodi yang akan dinaikkan semesternya"
+                style={{
+                  padding: "8px 10px",
+                  border: "1px solid #DDE4DF",
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  cursor: "pointer",
+                }}
+              >
+                {catalog.prodi.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.kode}
+                  </option>
+                ))}
+              </select>
+            )}
+            <HoverBox
+              as="button"
+              onClick={() => setNaikBuka(true)}
+              style={{
+                padding: "8px 14px",
+                background: "#E7EFFB",
+                color: "#2A6FD6",
+                border: "1px solid #CBD9F2",
+                borderRadius: 9,
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+              hoverStyle={{ background: "#D9E6FA" }}
+            >
+              ↑ Naikkan Semester
+            </HoverBox>
+          </>
+        )}
         {canManage && (
           <HoverBox
             as="button"
@@ -240,6 +286,7 @@ export default function MasterData({
             Tambah {MASTER_SPEC[tab].label}
           </HoverBox>
         )}
+        </div>
       </div>
 
       <div style={{ background: "#fff", border: "1px solid #E3E8E5", borderRadius: 14, overflow: "hidden" }}>
@@ -301,6 +348,17 @@ export default function MasterData({
           <div style={{ padding: 18, fontSize: 13, color: "#9AA69E" }}>Belum ada data.</div>
         )}
       </div>
+
+      {naikBuka && (
+        <NaikkanSemester
+          prodiId={isAdmin ? naikProdi : myProdi ?? ""}
+          prodiNama={
+            prodiById(catalog, isAdmin ? naikProdi : myProdi)?.nama ?? "Prodi"
+          }
+          api={api}
+          onClose={() => setNaikBuka(false)}
+        />
+      )}
 
       {editing && (
         <MasterForm
