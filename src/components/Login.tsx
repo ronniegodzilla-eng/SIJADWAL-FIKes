@@ -240,7 +240,7 @@ export default function Login({
                 lineHeight: 1.5,
               }}
             >
-              Mode demo — cukup klik <b>Masuk</b>. Ganti peran (Admin / Petugas)
+              Mode demo — cukup klik <b>Masuk</b>. Ganti peran (Admin / Kaprodi / Petugas)
               dari bilah atas setelah masuk.
             </div>
           )}
