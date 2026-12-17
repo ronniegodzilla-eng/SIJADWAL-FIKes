@@ -9,6 +9,7 @@ import { hitungBeban } from "@/lib/beban";
 import { prodiOptionsFor, semesterListFor, type SemFilter } from "@/lib/mkFilter";
 import { ProdiSemesterPicker } from "./ProdiSemesterPicker";
 import { DosenPicker } from "./DosenPicker";
+import { Combobox, type ComboOption } from "./Combobox";
 import { HoverBox } from "./primitives";
 import { card, greenBtn } from "@/lib/ui";
 
@@ -48,6 +49,13 @@ const td: CSSProperties = {
   fontSize: 12.5,
   borderBottom: "1px solid #F2F4F2",
 };
+const labelFilter: CSSProperties = {
+  display: "block",
+  fontSize: 12,
+  fontWeight: 700,
+  color: "#3A463F",
+  marginBottom: 6,
+};
 
 export default function PerencanaanDosen(p: Props) {
   const { catalog, jadwal } = p;
@@ -63,11 +71,33 @@ export default function PerencanaanDosen(p: Props) {
   /** Tim yang baru ditambahkan tapi belum punya satu pun kelas. */
   const [timDraf, setTimDraf] = useState<Record<string, string[][]>>({});
 
+  // Penyaring tambahan di dalam prodi & semester terpilih. "" = semua.
+  // Ketiganya saling mempersempit matriks yang sama: mata kuliah memangkas
+  // baris, kelas memangkas kolom, dosen memangkas keduanya (hanya mata
+  // kuliah yang ia ampu, dan hanya baris timnya).
+  const [fMk, setFMk] = useState("");
+  const [fKelas, setFKelas] = useState("");
+  const [fDosen, setFDosen] = useState("");
+  const adaFilter = !!(fMk || fKelas || fDosen);
+  const bersihkanFilter = () => {
+    setFMk("");
+    setFKelas("");
+    setFDosen("");
+  };
+
   function gantiProdi(v: string) {
     setProdiId(v);
     const daftar = semesterListFor(catalog, v);
     setSem(daftar[0] ?? "");
     setTimDraf({});
+    bersihkanFilter();
+  }
+
+  function gantiSem(s: SemFilter) {
+    setSem(s);
+    // Mata kuliah & kelas terpilih belum tentu ada di semester baru.
+    setFMk("");
+    setFKelas("");
   }
 
   const mkList = useMemo(
@@ -89,8 +119,36 @@ export default function PerencanaanDosen(p: Props) {
     [catalog.kelas, prodiId, sem]
   );
 
+  /** Kolom matriks setelah filter kelas. */
+  const kelasTampil = useMemo(
+    () => kelasList.filter((k) => !fKelas || k.id === fKelas),
+    [kelasList, fKelas]
+  );
+
+  const semuaOpsi = (daftar: ComboOption[], labelSemua: string): ComboOption[] => [
+    { value: "", label: labelSemua },
+    ...daftar,
+  ];
+  const mkOptions = semuaOpsi(
+    mkList.map((m) => ({ value: m.id, label: `${m.kode} — ${m.nama}` })),
+    "— Semua mata kuliah —"
+  );
+  const kelasOptions = semuaOpsi(
+    kelasList.map((k) => ({ value: k.id, label: k.nama })),
+    "— Semua kelas —"
+  );
+  // Seluruh dosen aktif fakultas: tim teaching boleh lintas prodi.
+  const dosenOptions = semuaOpsi(
+    catalog.dosen
+      .filter((d) => d.aktif !== false)
+      .map((d) => ({ value: d.id, label: d.nama }))
+      .sort((a, b) => a.label.localeCompare(b.label, "id")),
+    "— Semua dosen —"
+  );
+
   const beban = useMemo(() => hitungBeban(catalog, jadwal), [catalog, jadwal]);
   const bebanTampil = beban
+    .filter((b) => !fDosen || b.id === fDosen)
     .filter((b) => b.entri > 0 || b.nama.toLowerCase().includes(cariDosen.toLowerCase()))
     .filter((b) => !cariDosen || b.nama.toLowerCase().includes(cariDosen.toLowerCase()));
   const jumlahLewat = beban.filter((b) => b.dibagi > BATAS_SKS).length;
@@ -102,7 +160,7 @@ export default function PerencanaanDosen(p: Props) {
   /** Baris pengampu untuk satu mata kuliah: dari entri + tim draf. */
   function barisTim(m: MataKuliah) {
     const peta = new Map<string, { ids: string[]; kelas: Map<string, Jadwal> }>();
-    for (const k of kelasList) {
+    for (const k of kelasTampil) {
       const e = entriSel(m.id, k.id);
       if (!e || !e.dosenIds.length) continue;
       const kunci = kunciTim(e.dosenIds);
@@ -113,8 +171,19 @@ export default function PerencanaanDosen(p: Props) {
       const kunci = kunciTim(ids);
       if (!peta.has(kunci)) peta.set(kunci, { ids, kelas: new Map() });
     }
-    return [...peta.values()];
+    // Filter dosen: hanya baris tim yang memuat dosen itu.
+    const semua = [...peta.values()];
+    return fDosen ? semua.filter((t) => t.ids.includes(fDosen)) : semua;
   }
+
+  /**
+   * Baris matriks setelah filter mata kuliah & dosen. Menyaring dosen berarti
+   * menyembunyikan mata kuliah yang tidak ia ampu sama sekali — pertanyaan
+   * yang dijawab layar ini adalah "dosen itu mengampu apa saja".
+   */
+  const mkTampil = mkList
+    .filter((m) => !fMk || m.id === fMk)
+    .filter((m) => !fDosen || barisTim(m).length > 0);
 
   async function klikSel(m: MataKuliah, timIds: string[], kelasId: string) {
     if (!bisaUbah || sibuk) return;
@@ -184,9 +253,71 @@ export default function PerencanaanDosen(p: Props) {
             onProdiChange={gantiProdi}
             semesterList={semesterList}
             sem={sem}
-            onSemChange={(s) => setSem(s)}
+            onSemChange={gantiSem}
             prodiLocked={!p.isAdmin}
           />
+
+          {!belumPilihSemester && (
+            <>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr 1fr",
+                  gap: 12,
+                  marginTop: 12,
+                }}
+              >
+                <div>
+                  <label style={labelFilter}>Mata kuliah</label>
+                  <Combobox value={fMk} options={mkOptions} onChange={setFMk} />
+                </div>
+                <div>
+                  <label style={labelFilter}>Kelas</label>
+                  <Combobox value={fKelas} options={kelasOptions} onChange={setFKelas} />
+                </div>
+                <div>
+                  <label style={labelFilter}>Dosen</label>
+                  <Combobox value={fDosen} options={dosenOptions} onChange={setFDosen} />
+                </div>
+              </div>
+
+              {adaFilter && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    marginTop: 10,
+                    fontSize: 12,
+                    color: "#6B776F",
+                  }}
+                >
+                  <span>
+                    Menampilkan {mkTampil.length} dari {mkList.length} mata kuliah
+                    {fKelas ? ` · 1 dari ${kelasList.length} kelas` : ""}
+                  </span>
+                  <HoverBox
+                    as="button"
+                    onClick={bersihkanFilter}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: 7,
+                      border: "1px solid #DDE4DF",
+                      background: "#fff",
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: "#3A463F",
+                      cursor: "pointer",
+                    }}
+                    hoverStyle={{ borderColor: "#1B8A43" }}
+                  >
+                    Bersihkan filter
+                  </HoverBox>
+                </div>
+              )}
+            </>
+          )}
+
           <div style={{ fontSize: 12, color: "#6B776F", marginTop: 12, lineHeight: 1.5 }}>
             Klik kotak untuk menetapkan pengampu pada kelas itu. Kotak bertanda ✓ milik baris
             tersebut — klik lagi untuk melepas. Kotak bertitik berarti kelas itu sudah diampu
@@ -219,10 +350,15 @@ export default function PerencanaanDosen(p: Props) {
           <div style={{ ...card, padding: 40, textAlign: "center", color: "#9AA69E", fontSize: 13 }}>
             Belum ada mata kuliah atau kelas pada prodi &amp; semester ini.
           </div>
+        ) : mkTampil.length === 0 ? (
+          <div style={{ ...card, padding: 40, textAlign: "center", color: "#9AA69E", fontSize: 13 }}>
+            Tidak ada yang cocok dengan filter ini.
+            {fDosen && " Dosen itu belum mengampu mata kuliah apa pun di semester ini."}
+          </div>
         ) : (
-          mkList.map((m) => {
+          mkTampil.map((m) => {
             const tim = barisTim(m);
-            const terisi = kelasList.filter((k) => entriSel(m.id, k.id)).length;
+            const terisi = kelasTampil.filter((k) => entriSel(m.id, k.id)).length;
             return (
               <div key={m.id} style={{ ...card, marginBottom: 14, overflow: "hidden" }}>
                 {/* Ringkasan mata kuliah — angka yang diminta di perencanaan */}
@@ -243,7 +379,7 @@ export default function PerencanaanDosen(p: Props) {
                       {m.kode} · {m.sks} SKS
                     </div>
                   </div>
-                  <Angka label="Kelas" nilai={`${terisi}/${kelasList.length}`} />
+                  <Angka label="Kelas" nilai={`${terisi}/${kelasTampil.length}`} />
                   <Angka label="Total SKS" nilai={fmtSks(terisi * m.sks)} />
                   <Angka label="Pengampu" nilai={String(tim.length)} />
                   {bisaUbah && (
@@ -264,7 +400,7 @@ export default function PerencanaanDosen(p: Props) {
                       <tr>
                         <th style={{ ...th, textAlign: "left", minWidth: 210 }}>DOSEN / TIM</th>
                         <th style={{ ...th, textAlign: "center" }}>SKS</th>
-                        {kelasList.map((k) => (
+                        {kelasTampil.map((k) => (
                           <th key={k.id} style={{ ...th, textAlign: "center", minWidth: 44 }} title={k.nama}>
                             {kelasPendek(k.nama)}
                           </th>
@@ -276,7 +412,7 @@ export default function PerencanaanDosen(p: Props) {
                         <tr>
                           <td
                             style={{ ...td, color: "#B0B9B2", fontStyle: "italic" }}
-                            colSpan={kelasList.length + 2}
+                            colSpan={kelasTampil.length + 2}
                           >
                             Belum ada pengampu — tekan “+ Pengampu” lalu klik kelasnya.
                           </td>
@@ -298,7 +434,7 @@ export default function PerencanaanDosen(p: Props) {
                             <td style={{ ...td, textAlign: "center", fontWeight: 800 }}>
                               {fmtSks(sksTim)}
                             </td>
-                            {kelasList.map((k) => {
+                            {kelasTampil.map((k) => {
                               const ada = entriSel(m.id, k.id);
                               const milik = ada && kunciTim(ada.dosenIds) === kunciTim(t.ids);
                               const lain = ada && !milik;
