@@ -1,4 +1,5 @@
 import type { Catalog } from "./catalog";
+import { sudahDijadwalkan } from "./catalog";
 
 // Penyaring daftar mata kuliah & kelas berdasarkan prodi + semester.
 // Dipakai bersama oleh Form Jadwal dan Cari Slot Kosong agar perilakunya sama.
@@ -42,16 +43,37 @@ export function semesterListFor(catalog: Catalog, prodiId: string): number[] {
  * @param kecualiId entri yang sedang diedit, jangan dihitung sebagai kembaran
  */
 export function mkTerjadwalUntukKelas(
-  jadwal: { id: string; mkId: string; kelasId: string }[],
+  jadwal: { id: string; mkId: string; kelasId: string; hari: number }[],
   kelasId: string,
   kecualiId?: string | null
 ): Set<string> {
   const s = new Set<string>();
   if (!kelasId) return s;
   for (const j of jadwal) {
-    if (j.kelasId === kelasId && j.id !== kecualiId) s.add(j.mkId);
+    // Entri perencanaan (hari = 0) BUKAN "sudah dijadwalkan" — justru entri
+    // itulah yang sedang dicarikan jam. Menandainya di sini dulu membuat
+    // Cari Slot Kosong menolak mencarikan slot untuk rencana yang baru dibuat.
+    if (j.kelasId === kelasId && j.id !== kecualiId && sudahDijadwalkan(j)) {
+      s.add(j.mkId);
+    }
   }
   return s;
+}
+
+/**
+ * Entri yang sudah punya pengampu tapi belum punya jam untuk pasangan
+ * mata kuliah + kelas ini. Inilah entri yang perlu *diisi* jamnya, bukan
+ * dianggap duplikat.
+ */
+export function entriRencanaUntuk<T extends { mkId: string; kelasId: string; hari: number }>(
+  jadwal: T[],
+  mkId: string,
+  kelasId: string
+): T | undefined {
+  if (!mkId || !kelasId) return undefined;
+  return jadwal.find(
+    (j) => j.mkId === mkId && j.kelasId === kelasId && !sudahDijadwalkan(j)
+  );
 }
 
 /**

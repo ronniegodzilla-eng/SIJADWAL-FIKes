@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Jadwal, FormDraft } from "@/lib/types";
-import { Catalog, mkById } from "@/lib/catalog";
+import { Catalog, mkById, sudahDijadwalkan } from "@/lib/catalog";
 import { MENIT_PER_SKS, DAYS } from "@/lib/config";
 import { cariSlot, type SlotResult } from "@/lib/slot";
 import { HoverBox } from "./primitives";
@@ -15,6 +15,7 @@ import {
   mkOptionsFor,
   kelasOptionsFor,
   mkTerjadwalUntukKelas,
+  entriRencanaUntuk,
   type SemFilter,
 } from "@/lib/mkFilter";
 import { m2t } from "@/lib/time";
@@ -24,7 +25,12 @@ interface Props {
   jadwal: Jadwal[];
   isAdmin: boolean;
   myProdi: string | null;
-  onUseSlot: (form: FormDraft) => void;
+  /**
+   * @param isiEntriId entri perencanaan yang jamnya sedang diisi — formulir
+   *   harus menyuntingnya, bukan membuat entri baru, supaya rombel tidak
+   *   berakhir dengan dua entri untuk mata kuliah yang sama.
+   */
+  onUseSlot: (form: FormDraft, isiEntriId?: string | null) => void;
 }
 
 const labelStyle: CSSProperties = {
@@ -64,12 +70,29 @@ export default function CariSlot({ catalog, jadwal, isAdmin, myProdi, onUseSlot 
     mataKuliahId,
     sudahTerjadwal
   );
-  // Entri lama untuk pasangan MK + kelas ini — kalau ada, mencari slot jadi
-  // percuma karena penyimpanannya akan ditolak validasi C4.
+  // Entri lama YANG SUDAH BERJAM untuk pasangan MK + kelas ini — kalau ada,
+  // mencari slot jadi percuma karena penyimpanannya akan ditolak validasi C4.
   const entriKembar =
     mataKuliahId && kelasId
-      ? jadwal.find((j) => j.kelasId === kelasId && j.mkId === mataKuliahId)
+      ? jadwal.find(
+          (j) =>
+            j.kelasId === kelasId && j.mkId === mataKuliahId && sudahDijadwalkan(j)
+        )
       : undefined;
+  // Entri hasil Perencanaan Dosen: sudah punya pengampu, belum punya jam.
+  // Ini justru alasan utama orang membuka layar ini — slot yang dipilih
+  // mengisi entri tersebut, bukan membuat entri baru.
+  const entriRencana = entriRencanaUntuk(jadwal, mataKuliahId, kelasId);
+
+  // Pengampu sudah ditetapkan di Perencanaan Dosen — ikutkan apa adanya
+  // supaya slot yang dicari memang bebas untuk dosen itu, dan supaya
+  // penyimpanan nanti tidak diam-diam mengganti pengampu yang direncanakan.
+  const rencanaId = entriRencana?.id ?? null;
+  const rencanaDosen = entriRencana?.dosenIds.join(",") ?? "";
+  useEffect(() => {
+    if (rencanaId && rencanaDosen) setDosenIds(rencanaDosen.split(","));
+  }, [rencanaId, rencanaDosen]);
+
   const kelasOptions = kelasOptionsFor(catalog, filterProdiId, filterSem, kelasId);
   const dosenOptions = catalog.dosen.filter(
     (d) => d.aktif !== false || dosenIds.includes(d.id)
@@ -205,6 +228,27 @@ export default function CariSlot({ catalog, jadwal, isAdmin, myProdi, onUseSlot 
           </div>
         )}
 
+        {entriRencana && (
+          <div
+            style={{
+              padding: "11px 13px",
+              marginBottom: 14,
+              background: "#EEF2FB",
+              border: "1px solid #CBD9F2",
+              borderLeft: "3px solid #2A4D8F",
+              borderRadius: 9,
+              fontSize: 12,
+              color: "#2A4D8F",
+              lineHeight: 1.5,
+            }}
+          >
+            <b>Sudah direncanakan.</b> {mkSel?.nama} untuk rombel ini sudah punya
+            pengampu dari Perencanaan Dosen, tapi belum punya jam. Dosennya sudah
+            diisikan di bawah, dan slot yang Anda pilih akan mengisi entri itu —
+            bukan membuat entri baru.
+          </div>
+        )}
+
         <HoverBox
           as="button"
           onClick={() => !entriKembar && run()}
@@ -270,7 +314,9 @@ export default function CariSlot({ catalog, jadwal, isAdmin, myProdi, onUseSlot 
                             ruanganId: "",
                             hari: row.hari,
                             jamMulai: s.start,
-                          })
+                          },
+                          // Ada rencana yang menunggu jam → isi entri itu.
+                          entriRencana?.id ?? null)
                         }
                         style={{
                           padding: "8px 13px",

@@ -11,6 +11,7 @@ import {
   kelasById,
   ruanganById,
   dosenShort,
+  sudahDijadwalkan,
   labelRuangan,
 } from "./catalog";
 import { MENIT_PER_SKS, BATAS_SKS, BATAS_SESI_BERURUTAN, DAYS } from "./config";
@@ -74,7 +75,7 @@ export function validate(
     const kembar = others.find(
       (j) => j.kelasId === form.kelasId && j.mkId === form.mataKuliahId
     );
-    if (kembar) {
+    if (kembar && sudahDijadwalkan(kembar)) {
       conflicts.push({
         kode: "C4",
         judul: "Mata kuliah sudah dijadwalkan",
@@ -83,6 +84,20 @@ export function validate(
         } pada ${DAYS[kembar.hari]} ${m2t(kembar.jamMulai)}–${m2t(
           kembar.jamSelesai
         )}. Satu mata kuliah hanya dijadwalkan sekali per rombel — hapus atau ubah entri yang lama bila jadwalnya perlu dipindah.`,
+      });
+    } else if (kembar) {
+      // Kembaran hasil Perencanaan Dosen: pengampunya sudah ada, jamnya
+      // belum. Entri itu harus DIISI, bukan disaingi entri baru — kalau
+      // dibiarkan lolos, satu rombel punya dua entri untuk mata kuliah
+      // yang sama dan bebannya terhitung dua kali.
+      conflicts.push({
+        kode: "C4",
+        judul: "Mata kuliah sudah direncanakan",
+        detail: `${mk.nama} untuk ${
+          kelasById(cat, form.kelasId)?.nama
+        } sudah punya pengampu (${kembar.dosenIds
+          .map((id) => dosenShort(cat, id))
+          .join(" / ")}) dari Perencanaan Dosen, tapi belum punya jam. Isi jamnya pada entri itu — bukan membuat entri baru — lewat spanduk “belum punya jam” di Grid Mingguan, atau lewat Cari Slot Kosong.`,
       });
     }
   }

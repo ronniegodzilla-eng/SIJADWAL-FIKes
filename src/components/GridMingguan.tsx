@@ -9,6 +9,7 @@ import {
   ruanganById,
   prodiById,
   dosenById,
+  dosenShort,
   dosenGridLabel,
   tanpaRuangan,
   labelRuangan,
@@ -108,9 +109,12 @@ export default function GridMingguan(p: Props) {
     return j.kelasId === filterValue;
   });
   // Entri hasil perencanaan belum punya jam, jadi tidak punya posisi di
-  // grid — disembunyikan, tapi jumlahnya diberitahukan agar tidak terlupa.
+  // grid — disembunyikan dari kanvas, tapi didaftar di spanduk agar tetap
+  // bisa dibuka dan diisi jamnya. Tanpa daftar ini entri perencanaan sama
+  // sekali tak terjangkau: tidak tampil di grid, dan C4 menolak entri baru.
   const filtered = cocokFilter.filter(sudahDijadwalkan);
-  const belumDijadwalkan = cocokFilter.length - filtered.length;
+  const belumList = cocokFilter.filter((j) => !sudahDijadwalkan(j));
+  const belumDijadwalkan = belumList.length;
 
   const perHari = [1, 2, 3, 4, 5, 6].map((d) =>
     layoutHari(filtered.filter((e) => e.hari === d))
@@ -259,21 +263,48 @@ export default function GridMingguan(p: Props) {
       {belumDijadwalkan > 0 && (
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
             padding: "9px 13px",
             marginBottom: 14,
             background: "#EEF2FB",
             border: "1px solid #CBD9F2",
             borderRadius: 9,
             fontSize: 12.5,
-            fontWeight: 600,
             color: "#2A4D8F",
           }}
         >
-          {belumDijadwalkan} entri sudah punya dosen tapi belum punya jam — atur jamnya
-          lewat Perencanaan Dosen, atau tambahkan di sini.
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>
+            {belumDijadwalkan} entri sudah punya dosen tapi belum punya jam — klik
+            salah satunya untuk mengisi hari &amp; jamnya.
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+            {belumList.map((e) => (
+              <HoverBox
+                as="button"
+                key={e.id}
+                onClick={() => p.onEdit(e)}
+                title={`${mkById(catalog, e.mkId)?.nama ?? e.mkId} — ${
+                  kelasById(catalog, e.kelasId)?.nama ?? e.kelasId
+                } · ${e.dosenIds.map((d) => dosenShort(catalog, d)).join(" / ")}`}
+                style={{
+                  padding: "6px 11px",
+                  background: "#fff",
+                  borderWidth: 1,
+                  borderStyle: "solid",
+                  borderColor: "#CBD9F2",
+                  borderRadius: 7,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "#2A4D8F",
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+                hoverStyle={{ borderColor: "#2A4D8F" }}
+              >
+                {mkById(catalog, e.mkId)?.kode ?? "?"} ·{" "}
+                {kelasById(catalog, e.kelasId)?.nama ?? "?"}
+              </HoverBox>
+            ))}
+          </div>
         </div>
       )}
 

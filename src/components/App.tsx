@@ -161,8 +161,14 @@ export default function App() {
     setSelectedId(null);
   }
 
-  function useSlot(form: FormDraft) {
-    setEditId(null);
+  /**
+   * Slot dipilih di Cari Slot Kosong. Bila ada entri perencanaan yang
+   * menunggu jam, formulir menyuntingnya (id-nya dipakai ulang) supaya
+   * jamnya masuk ke entri yang sama — bukan menambah entri kedua yang
+   * akan ditolak C4 dan membuat beban dosen terhitung dua kali.
+   */
+  function useSlot(form: FormDraft, isiEntriId?: string | null) {
+    setEditId(isiEntriId ?? null);
     setFormInitial(form);
     setFormOpen(true);
     setScreen("grid");
