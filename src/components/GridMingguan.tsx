@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { Jadwal } from "@/lib/types";
 import {
   Catalog,
@@ -261,51 +261,11 @@ export default function GridMingguan(p: Props) {
       </div>
 
       {belumDijadwalkan > 0 && (
-        <div
-          style={{
-            padding: "9px 13px",
-            marginBottom: 14,
-            background: "#EEF2FB",
-            border: "1px solid #CBD9F2",
-            borderRadius: 9,
-            fontSize: 12.5,
-            color: "#2A4D8F",
-          }}
-        >
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>
-            {belumDijadwalkan} entri sudah punya dosen tapi belum punya jam — klik
-            salah satunya untuk mengisi hari &amp; jamnya.
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-            {belumList.map((e) => (
-              <HoverBox
-                as="button"
-                key={e.id}
-                onClick={() => p.onEdit(e)}
-                title={`${mkById(catalog, e.mkId)?.nama ?? e.mkId} — ${
-                  kelasById(catalog, e.kelasId)?.nama ?? e.kelasId
-                } · ${e.dosenIds.map((d) => dosenShort(catalog, d)).join(" / ")}`}
-                style={{
-                  padding: "6px 11px",
-                  background: "#fff",
-                  borderWidth: 1,
-                  borderStyle: "solid",
-                  borderColor: "#CBD9F2",
-                  borderRadius: 7,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: "#2A4D8F",
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
-                hoverStyle={{ borderColor: "#2A4D8F" }}
-              >
-                {mkById(catalog, e.mkId)?.kode ?? "?"} ·{" "}
-                {kelasById(catalog, e.kelasId)?.nama ?? "?"}
-              </HoverBox>
-            ))}
-          </div>
-        </div>
+        <PanelBelumDijadwalkan
+          catalog={catalog}
+          daftar={belumList}
+          onPilih={p.onEdit}
+        />
       )}
 
       {meluas && (
@@ -487,6 +447,198 @@ export default function GridMingguan(p: Props) {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Entri perencanaan yang menunggu jam. Jumlahnya bisa ratusan (satu mata
+ * kuliah umum dikali semua rombel), jadi daftarnya TIDAK boleh dicetak
+ * terbuka: versi pertama menampilkan semuanya sekaligus dan mendorong grid
+ * keluar layar. Ringkas secara baku, kelompokkan per mata kuliah, dan
+ * sediakan pencarian — yang dicari orang biasanya "mata kuliah X sisa
+ * rombel mana" atau "entri si dosen Y".
+ */
+function PanelBelumDijadwalkan(p: {
+  catalog: Catalog;
+  daftar: Jadwal[];
+  onPilih: (e: Jadwal) => void;
+}) {
+  const { catalog, daftar } = p;
+  const [buka, setBuka] = useState(false);
+  const [cari, setCari] = useState("");
+
+  const teksEntri = (e: Jadwal) =>
+    [
+      mkById(catalog, e.mkId)?.nama,
+      mkById(catalog, e.mkId)?.kode,
+      kelasById(catalog, e.kelasId)?.nama,
+      ...e.dosenIds.map((d) => dosenShort(catalog, d)),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+  const cocok = useMemo(() => {
+    const q = cari.trim().toLowerCase();
+    return q ? daftar.filter((e) => teksEntri(e).includes(q)) : daftar;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daftar, cari, catalog]);
+
+  /** Kelompokkan per mata kuliah — 266 entri biasanya cuma ~25 mata kuliah. */
+  const grup = useMemo(() => {
+    const peta = new Map<string, Jadwal[]>();
+    for (const e of cocok) {
+      const ada = peta.get(e.mkId);
+      if (ada) ada.push(e);
+      else peta.set(e.mkId, [e]);
+    }
+    return [...peta.entries()]
+      .map(([mkId, entri]) => ({
+        mkId,
+        mk: mkById(catalog, mkId),
+        entri: entri.sort((a, b) =>
+          (kelasById(catalog, a.kelasId)?.nama ?? "").localeCompare(
+            kelasById(catalog, b.kelasId)?.nama ?? "",
+            "id"
+          )
+        ),
+      }))
+      .sort((a, b) => (a.mk?.kode ?? "").localeCompare(b.mk?.kode ?? "", "id"));
+  }, [cocok, catalog]);
+
+  return (
+    <div
+      style={{
+        padding: "10px 13px",
+        marginBottom: 14,
+        background: "#EEF2FB",
+        border: "1px solid #CBD9F2",
+        borderRadius: 9,
+        fontSize: 12.5,
+        color: "#2A4D8F",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ fontWeight: 600, flex: 1 }}>
+          {daftar.length} entri sudah punya dosen tapi belum punya jam.
+        </div>
+        <HoverBox
+          as="button"
+          onClick={() => setBuka((v) => !v)}
+          style={{
+            padding: "6px 13px",
+            background: buka ? "#2A4D8F" : "#fff",
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: "#2A4D8F",
+            borderRadius: 7,
+            fontSize: 12,
+            fontWeight: 700,
+            color: buka ? "#fff" : "#2A4D8F",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+          hoverStyle={{ background: buka ? "#223E73" : "#DCE6F7" }}
+        >
+          {buka ? "Tutup daftar" : "Atur jamnya"}
+        </HoverBox>
+      </div>
+
+      {buka && (
+        <div style={{ marginTop: 11 }}>
+          <input
+            value={cari}
+            onChange={(ev) => setCari(ev.target.value)}
+            placeholder="Cari mata kuliah, kelas, atau dosen…"
+            style={{
+              width: "100%",
+              padding: "8px 11px",
+              border: "1px solid #CBD9F2",
+              borderRadius: 7,
+              fontSize: 12.5,
+              outline: "none",
+              marginBottom: 10,
+            }}
+          />
+
+          {grup.length === 0 ? (
+            <div style={{ padding: "14px 2px", color: "#6B7F9E" }}>
+              Tidak ada yang cocok dengan pencarian itu.
+            </div>
+          ) : (
+            <div
+              style={{
+                maxHeight: 300,
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: 13,
+                paddingRight: 4,
+              }}
+            >
+              {grup.map((g) => (
+                <div key={g.mkId}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "baseline",
+                      gap: 7,
+                      marginBottom: 6,
+                    }}
+                  >
+                    <span style={{ fontWeight: 800, color: "#17251C" }}>
+                      {g.mk?.nama ?? g.mkId}
+                    </span>
+                    <span style={{ fontSize: 11, color: "#6B7F9E" }}>
+                      {g.mk?.kode} · {g.entri.length} rombel
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {g.entri.map((e) => {
+                      const dosen = e.dosenIds
+                        .map((d) => dosenGridLabel(catalog, d))
+                        .join(" / ");
+                      return (
+                        <HoverBox
+                          as="button"
+                          key={e.id}
+                          onClick={() => p.onPilih(e)}
+                          title={`${g.mk?.nama ?? ""} · ${
+                            kelasById(catalog, e.kelasId)?.nama ?? ""
+                          } · ${e.dosenIds
+                            .map((d) => dosenShort(catalog, d))
+                            .join(" / ")} — klik untuk mengisi hari & jamnya`}
+                          style={{
+                            padding: "5px 10px",
+                            background: "#fff",
+                            borderWidth: 1,
+                            borderStyle: "solid",
+                            borderColor: "#CBD9F2",
+                            borderRadius: 7,
+                            fontSize: 11.5,
+                            color: "#2A4D8F",
+                            cursor: "pointer",
+                            textAlign: "left",
+                            lineHeight: 1.35,
+                          }}
+                          hoverStyle={{ borderColor: "#2A4D8F", background: "#F7F9FD" }}
+                        >
+                          <span style={{ fontWeight: 700 }}>
+                            {kelasById(catalog, e.kelasId)?.nama ?? "?"}
+                          </span>
+                          {dosen && (
+                            <span style={{ color: "#6B7F9E" }}> · {dosen}</span>
+                          )}
+                        </HoverBox>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
