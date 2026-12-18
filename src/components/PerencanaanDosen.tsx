@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import type { Jadwal, JadwalRaw, MataKuliah } from "@/lib/types";
+import type { Jadwal, JadwalRaw, MataKuliah, PengaturanFakultas } from "@/lib/types";
 import { Catalog, dosenById, sudahDijadwalkan } from "@/lib/catalog";
 import { BATAS_SKS, DAYS } from "@/lib/config";
 import { m2t, fmtSks } from "@/lib/time";
@@ -12,6 +12,7 @@ import { DosenPicker } from "./DosenPicker";
 import { Combobox, type ComboOption } from "./Combobox";
 import { HoverBox } from "./primitives";
 import { card, greenBtn } from "@/lib/ui";
+import { eksporRencanaExcel, eksporRencanaPdf, type CakupanRencana } from "@/lib/eksporRencana";
 
 // Perencanaan pengampu & tim teaching (matriks mata kuliah x kelas).
 //
@@ -26,6 +27,10 @@ interface Props {
   isAdmin: boolean;
   myProdi: string | null;
   readOnly?: boolean;
+  /** Untuk judul & nama berkas ekspor. */
+  periodeNama: string;
+  /** Nama & NIP Dekan untuk tanda tangan PDF. */
+  pengaturanFakultas: PengaturanFakultas;
   onSimpan: (entry: JadwalRaw) => Promise<void>;
   onHapus: (id: string) => Promise<void>;
 }
@@ -84,6 +89,36 @@ export default function PerencanaanDosen(p: Props) {
     setFKelas("");
     setFDosen("");
   };
+
+  // Ekspor: "ini" = semester terpilih apa adanya di layar (termasuk filter);
+  // "semua" = seluruh semester prodi — filter mata kuliah & kelas tidak
+  // berlaku di sana karena keduanya milik satu semester, filter dosen tetap.
+  const [cakupanEkspor, setCakupanEkspor] = useState<"ini" | "semua">("ini");
+  const [sibukEkspor, setSibukEkspor] = useState<"" | "pdf" | "excel">("");
+
+  async function ekspor(format: "pdf" | "excel") {
+    if (sem === "" || sibukEkspor) return;
+    const c: CakupanRencana =
+      cakupanEkspor === "semua"
+        ? { prodiId, semester: "semua", dosenId: fDosen || undefined }
+        : {
+            prodiId,
+            semester: sem,
+            mkId: fMk || undefined,
+            kelasId: fKelas || undefined,
+            dosenId: fDosen || undefined,
+          };
+    setSibukEkspor(format);
+    try {
+      if (format === "pdf")
+        await eksporRencanaPdf(catalog, jadwal, c, p.periodeNama, p.pengaturanFakultas);
+      else await eksporRencanaExcel(catalog, jadwal, c, p.periodeNama);
+    } catch (err) {
+      window.alert(`Ekspor gagal: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSibukEkspor("");
+    }
+  }
 
   function gantiProdi(v: string) {
     setProdiId(v);
@@ -316,6 +351,74 @@ export default function PerencanaanDosen(p: Props) {
                 </div>
               )}
             </>
+          )}
+
+          {!belumPilihSemester && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 8,
+                marginTop: 12,
+                paddingTop: 12,
+                borderTop: "1px solid #EEF1EF",
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#3A463F" }}>Ekspor</span>
+              <select
+                value={cakupanEkspor}
+                onChange={(ev) => setCakupanEkspor(ev.target.value as "ini" | "semua")}
+                style={{
+                  padding: "6px 9px",
+                  borderRadius: 7,
+                  border: "1px solid #DDE4DF",
+                  background: "#fff",
+                  fontSize: 12,
+                  color: "#17251C",
+                }}
+              >
+                <option value="ini">
+                  Semester {sem}
+                  {adaFilter ? " — sesuai filter" : ""}
+                </option>
+                <option value="semua">
+                  Semua semester prodi ini{fDosen ? " — dosen terpilih" : ""}
+                </option>
+              </select>
+              {(["pdf", "excel"] as const).map((f) => (
+                <HoverBox
+                  key={f}
+                  as="button"
+                  onClick={() => ekspor(f)}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "6px 12px",
+                    borderRadius: 7,
+                    border: "1px solid #1B8A43",
+                    background: "#fff",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#1B8A43",
+                    cursor: sibukEkspor ? "wait" : "pointer",
+                    opacity: sibukEkspor && sibukEkspor !== f ? 0.5 : 1,
+                  }}
+                  hoverStyle={{ background: "#E6F3EB" }}
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M12 3v13m0 0-4-4m4 4 4-4M5 21h14" />
+                  </svg>
+                  {sibukEkspor === f ? "Menyiapkan…" : f === "pdf" ? "PDF" : "Excel"}
+                </HoverBox>
+              ))}
+              {cakupanEkspor === "semua" && (fMk || fKelas) && (
+                <span style={{ fontSize: 11.5, color: "#A87400" }}>
+                  Filter mata kuliah &amp; kelas tidak berlaku untuk semua semester.
+                </span>
+              )}
+            </div>
           )}
 
           <div style={{ fontSize: 12, color: "#6B776F", marginTop: 12, lineHeight: 1.5 }}>

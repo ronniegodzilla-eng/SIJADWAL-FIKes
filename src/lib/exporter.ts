@@ -32,7 +32,7 @@ interface Section {
   signature?: { prodiNama: string; kaprodiNama?: string; kaprodiNip?: string };
 }
 
-const escapeHtml = (s: string | number) =>
+export const escapeHtml = (s: string | number) =>
   String(s)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -130,7 +130,7 @@ const KIND_LABEL: Record<ExportKind, string> = {
 let logoDataUrlCache: Promise<string> | null = null;
 
 /** Ambil logo UIS dan ubah ke data URI — di-cache agar hanya sekali fetch per sesi. */
-function getLogoDataUrl(): Promise<string> {
+export function getLogoDataUrl(): Promise<string> {
   if (!logoDataUrlCache) {
     logoDataUrlCache = fetch("/logo-uis.png")
       .then((res) => res.blob())
@@ -147,7 +147,7 @@ function getLogoDataUrl(): Promise<string> {
   return logoDataUrlCache;
 }
 
-function kopHtml(logoDataUrl: string): string {
+export function kopHtml(logoDataUrl: string): string {
   // Alamat & email ikut di dalam .kop-text (bukan sibling terpisah) supaya
   // rata tengahnya persis sejajar dengan baris yayasan/universitas/fakultas
   // di atasnya — sebelumnya dipusatkan relatif ke lebar berbeda sehingga
@@ -165,7 +165,7 @@ function kopHtml(logoDataUrl: string): string {
   <div class="kop-garis"></div>`;
 }
 
-function signatureHtml(
+export function signatureHtml(
   sig: { prodiNama: string; kaprodiNama?: string; kaprodiNip?: string },
   dekan: PengaturanFakultas,
   tanggal: string
@@ -205,7 +205,7 @@ function closingSignatureHtml(dekan: PengaturanFakultas, tanggal: string): strin
   </div>`;
 }
 
-const BASE_STYLES = `
+export const BASE_STYLES = `
     @page{size:portrait;margin:16mm;}
     body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#17251c;padding:28px;}
     /* Logo mengambang di kiri (position:absolute) supaya TIDAK memakan
@@ -257,7 +257,7 @@ function renderTable(headers: string[], rows: (string | number)[][]): string {
 }
 
 /** Pisah "Ganjil 2026/2027" -> kata semester + tahun akademik. */
-function parsePeriode(periodeNama: string): { semesterKata: string; tahunAkademik: string } {
+export function parsePeriode(periodeNama: string): { semesterKata: string; tahunAkademik: string } {
   const m = periodeNama.match(/^(Ganjil|Genap)\s+(.+)$/i);
   if (m) return { semesterKata: m[1], tahunAkademik: m[2] };
   return { semesterKata: "", tahunAkademik: periodeNama };
@@ -268,7 +268,7 @@ function parsePeriode(periodeNama: string): { semesterKata: string; tahunAkademi
  * Perkuliahan Semester Ganjil"), judul2 (mis. "Program Studi X"), nama
  * fakultas, nama universitas, tahun akademik.
  */
-function docMetaHtml(judul1: string, judul2: string, periodeNama: string): string {
+export function docMetaHtml(judul1: string, judul2: string, periodeNama: string): string {
   const { tahunAkademik } = parsePeriode(periodeNama);
   return `<div class="doc-meta">
     <div class="doc-meta-judul">${escapeHtml(judul1)}</div>
@@ -352,7 +352,7 @@ function triggerDownload(content: string, filename: string, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function openPrintWindow(html: string) {
+export function openPrintWindow(html: string) {
   const w = window.open("", "_blank");
   if (!w) {
     alert("Popup diblokir. Izinkan popup untuk mencetak PDF.");
