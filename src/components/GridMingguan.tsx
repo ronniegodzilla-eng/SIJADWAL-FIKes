@@ -51,13 +51,15 @@ interface Props {
  * menimpa. Dikelompokkan per klaster beririsan lalu diberi kolom bergaya
  * kalender (Google Calendar-style greedy column assignment).
  */
-function layoutHari(events: Jadwal[]): { e: Jadwal; kolom: number; totalKolom: number }[] {
+function layoutHari<T extends { id: string; jamMulai: number; jamSelesai: number }>(
+  events: T[]
+): { e: T; kolom: number; totalKolom: number }[] {
   const urut = [...events].sort(
     (a, b) => a.jamMulai - b.jamMulai || a.jamSelesai - b.jamSelesai
   );
-  const hasil: { e: Jadwal; kolom: number; totalKolom: number }[] = [];
+  const hasil: { e: T; kolom: number; totalKolom: number }[] = [];
 
-  const selesaikanKlaster = (klaster: Jadwal[]) => {
+  const selesaikanKlaster = (klaster: T[]) => {
     const akhirKolom: number[] = [];
     const kolomTiap = new Map<string, number>();
     for (const e of klaster) {
@@ -74,7 +76,7 @@ function layoutHari(events: Jadwal[]): { e: Jadwal; kolom: number; totalKolom: n
     for (const e of klaster) hasil.push({ e, kolom: kolomTiap.get(e.id)!, totalKolom });
   };
 
-  let klaster: Jadwal[] = [];
+  let klaster: T[] = [];
   let akhirKlaster = -Infinity;
   for (const e of urut) {
     if (klaster.length === 0 || e.jamMulai < akhirKlaster) {
@@ -89,6 +91,43 @@ function layoutHari(events: Jadwal[]): { e: Jadwal; kolom: number; totalKolom: n
   if (klaster.length) selesaikanKlaster(klaster);
 
   return hasil;
+}
+
+/**
+ * Satu kartu di grid: satu sesi, atau gabungan beberapa sesi "kembar" —
+ * mata kuliah sama pada jam yang sama (khasnya mata kuliah umum yang
+ * dijadwalkan serentak untuk banyak rombel). Tanpa penggabungan, 14 rombel
+ * paralel berarti 14 kartu berdampingan dalam kolom hari selebar ±180 px:
+ * hanya satu yang terlihat utuh, sisanya terpotong di tepi.
+ */
+interface Kartu {
+  id: string;
+  jamMulai: number;
+  jamSelesai: number;
+  /** Diurutkan menurut nama kelas. Panjang 1 = kartu sesi biasa. */
+  anggota: Jadwal[];
+}
+
+function gabungKembar(events: Jadwal[], cat: Catalog): Kartu[] {
+  const peta = new Map<string, Jadwal[]>();
+  for (const e of events) {
+    const kunci = `${e.mkId}|${e.jamMulai}|${e.jamSelesai}`;
+    const ada = peta.get(kunci);
+    if (ada) ada.push(e);
+    else peta.set(kunci, [e]);
+  }
+  const namaKelas = (e: Jadwal) => kelasById(cat, e.kelasId)?.nama ?? "";
+  return [...peta.entries()].map(([kunci, anggota]) => {
+    anggota.sort((a, b) => namaKelas(a).localeCompare(namaKelas(b), "id", { numeric: true }));
+    return {
+      // id sesi tunggal dipertahankan apa adanya; id gabungan diberi awalan
+      // agar tidak pernah bertabrakan dengan id entri jadwal.
+      id: anggota.length === 1 ? anggota[0].id : `grup:${anggota[0].hari}|${kunci}`,
+      jamMulai: anggota[0].jamMulai,
+      jamSelesai: anggota[0].jamSelesai,
+      anggota,
+    };
+  });
 }
 
 /**
@@ -117,8 +156,20 @@ export default function GridMingguan(p: Props) {
   const belumDijadwalkan = belumList.length;
 
   const perHari = [1, 2, 3, 4, 5, 6].map((d) =>
-    layoutHari(filtered.filter((e) => e.hari === d))
+    layoutHari(gabungKembar(filtered.filter((e) => e.hari === d), catalog))
   );
+  /** Jumlah sesi sebenarnya per hari — bukan jumlah kartu setelah digabung. */
+  const sesiPerHari = [1, 2, 3, 4, 5, 6].map(
+    (d) => filtered.filter((e) => e.hari === d).length
+  );
+
+  // Kartu gabungan yang sedang dibuka. Tetap terbuka saat salah satu
+  // rombelnya dibuka di panel detail, sehingga menutup detail kembali ke
+  // daftar rombel (alur "kembali").
+  const [grupId, setGrupId] = useState<string | null>(null);
+  const grupTerbuka = grupId
+    ? perHari.flat().find((x) => x.e.id === grupId && x.e.anggota.length > 1)?.e ?? null
+    : null;
 
   // Rentang jam grid biasanya sama dengan jam operasional (07.00–21.00),
   // tapi meluas otomatis kalau ada entri di luar itu (mis. salah input
@@ -303,7 +354,7 @@ export default function GridMingguan(p: Props) {
           >
             <div />
             {[1, 2, 3, 4, 5, 6].map((d) => {
-              const count = perHari[d - 1].length;
+              const count = sesiPerHari[d - 1];
               return (
                 <div
                   key={d}
@@ -375,52 +426,119 @@ export default function GridMingguan(p: Props) {
                         backgroundImage: hourLines,
                       }}
                     >
-                      {items.map(({ e, kolom, totalKolom }) => {
+                      {items.map(({ e: k, kolom, totalKolom }) => {
+                        const e = k.anggota[0];
+                        const gabungan = k.anggota.length > 1;
                         const pr = prodiById(catalog, e.prodiId)!;
                         const mk = mkById(catalog, e.mkId);
-                        const kelasNama = kelasById(catalog, e.kelasId)?.nama;
-                        const dosenNama = e.dosenIds
-                          .map((id) => dosenGridLabel(catalog, id))
-                          .join(", ");
-                        const top = (e.jamMulai - gridStart) * PX;
-                        const h = (e.jamSelesai - e.jamMulai) * PX;
-                        const room = labelRuangan(catalog, e, "");
+                        const top = (k.jamMulai - gridStart) * PX;
+                        const h = (k.jamSelesai - k.jamMulai) * PX;
+                        const terbuka = gabungan && grupId === k.id;
                         const blockStyle: CSSProperties = {
                           position: "absolute",
                           left: `calc(${(kolom / totalKolom) * 100}% + 3px)`,
-                          width: `calc(${(1 / totalKolom) * 100}% - 6px)`,
+                          width: `calc(${(1 / totalKolom) * 100}% - ${gabungan ? 9 : 6}px)`,
                           top,
-                          height: Math.max(h - 3, 34),
+                          height: Math.max(h - (gabungan ? 6 : 3), 34),
                           background: pr.bg,
                           borderLeft: `3px solid ${pr.color}`,
                           borderRadius: 7,
                           padding: "5px 7px",
                           overflow: "hidden",
                           cursor: "pointer",
-                          boxShadow: "0 1px 2px rgba(0,0,0,.06)",
+                          // Kartu gabungan diberi bayangan bertumpuk — isyarat
+                          // bahwa di baliknya ada beberapa sesi.
+                          boxShadow: gabungan
+                            ? `3px 3px 0 -1px ${pr.bg}, 3px 3px 0 0 ${pr.color}55, 0 1px 2px rgba(0,0,0,.06)`
+                            : "0 1px 2px rgba(0,0,0,.06)",
+                          outline: terbuka ? `2px solid ${pr.color}` : undefined,
                           zIndex: kolom + 1,
                         };
+
+                        if (!gabungan) {
+                          const kelasNama = kelasById(catalog, e.kelasId)?.nama;
+                          const dosenNama = e.dosenIds
+                            .map((id) => dosenGridLabel(catalog, id))
+                            .join(", ");
+                          const room = labelRuangan(catalog, e, "");
+                          return (
+                            <div
+                              key={k.id}
+                              onClick={() => {
+                                setGrupId(null);
+                                p.onSelect(e.id);
+                              }}
+                              style={blockStyle}
+                              title={`${mk?.nama ?? ""} (${mk?.kode ?? ""}) · ${kelasNama ?? ""} · ${dosenNama}`}
+                            >
+                              <div style={ellipsis(11, 800, "#17251C")}>{mk?.nama}</div>
+                              <div style={ellipsis(9.5, 600, "#5E6B62")}>
+                                {mk?.kode} · {kelasNama}
+                              </div>
+                              <div style={ellipsis(9.5, 400, "#5E6B62")}>{dosenNama}</div>
+                              <div
+                                style={{
+                                  fontSize: 9.5,
+                                  fontWeight: 600,
+                                  marginTop: 1,
+                                  color: tanpaRuangan(e.mode) ? "#8A3FB8" : "#5E6B62",
+                                }}
+                              >
+                                {room}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const kelasNama = k.anggota
+                          .map((a) => kelasById(catalog, a.kelasId)?.nama ?? "?")
+                          .join(", ");
+                        const ruang = ringkasRuang(catalog, k.anggota);
                         return (
                           <div
-                            key={e.id}
-                            onClick={() => p.onSelect(e.id)}
+                            key={k.id}
+                            onClick={() => {
+                              setGrupId(k.id);
+                              p.onSelect(null);
+                            }}
                             style={blockStyle}
-                            title={`${mk?.nama ?? ""} (${mk?.kode ?? ""}) · ${kelasNama ?? ""} · ${dosenNama}`}
+                            title={`${mk?.nama ?? ""} (${mk?.kode ?? ""}) · ${k.anggota.length} rombel: ${kelasNama} — klik untuk melihat tiap rombel`}
                           >
                             <div style={ellipsis(11, 800, "#17251C")}>{mk?.nama}</div>
-                            <div style={ellipsis(9.5, 600, "#5E6B62")}>
-                              {mk?.kode} · {kelasNama}
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 5,
+                                marginTop: 1,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 9.5,
+                                  fontWeight: 800,
+                                  color: "#fff",
+                                  background: pr.color,
+                                  borderRadius: 999,
+                                  padding: "0 6px",
+                                  lineHeight: "15px",
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {k.anggota.length} rombel
+                              </span>
+                              <span style={ellipsis(9.5, 600, "#5E6B62")}>{mk?.kode}</span>
                             </div>
-                            <div style={ellipsis(9.5, 400, "#5E6B62")}>{dosenNama}</div>
+                            <div style={ellipsis(9.5, 400, "#5E6B62")}>{kelasNama}</div>
                             <div
                               style={{
                                 fontSize: 9.5,
                                 fontWeight: 600,
                                 marginTop: 1,
-                                color: tanpaRuangan(e.mode) ? "#8A3FB8" : "#5E6B62",
+                                color: ruang.tanpaRuang ? "#8A3FB8" : "#5E6B62",
                               }}
                             >
-                              {room}
+                              {ruang.label}
                             </div>
                           </div>
                         );
@@ -433,6 +551,16 @@ export default function GridMingguan(p: Props) {
           </div>
         </div>
 
+        {/* Panel daftar rombel untuk kartu gabungan */}
+        {!sel && grupTerbuka && (
+          <PanelGrup
+            catalog={catalog}
+            kartu={grupTerbuka}
+            onClose={() => setGrupId(null)}
+            onPilih={(id) => p.onSelect(id)}
+          />
+        )}
+
         {/* Panel detail */}
         {sel && (
           <DetailPanel
@@ -440,9 +568,20 @@ export default function GridMingguan(p: Props) {
             sel={sel}
             canEdit={p.canEdit(sel)}
             periodeReadOnly={!!p.readOnly}
-            onClose={() => p.onSelect(null)}
+            onClose={() => {
+              setGrupId(null);
+              p.onSelect(null);
+            }}
             onEdit={() => p.onEdit(sel)}
             onDelete={() => p.onDelete(sel.id)}
+            kembali={
+              grupTerbuka?.anggota.some((a) => a.id === sel.id)
+                ? {
+                    label: `Kembali ke ${grupTerbuka.anggota.length} rombel`,
+                    onClick: () => p.onSelect(null),
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -653,6 +792,138 @@ function ellipsis(size: number, weight: number, color: string): CSSProperties {
   };
 }
 
+/**
+ * Baris ruang pada kartu gabungan: satu label bila semua rombel di tempat
+ * yang sama (mis. semuanya ONLINE), selain itu jumlah ruang/mode berbeda.
+ */
+function ringkasRuang(cat: Catalog, anggota: Jadwal[]): { label: string; tanpaRuang: boolean } {
+  const label = [...new Set(anggota.map((a) => labelRuangan(cat, a, "")))];
+  const tanpaRuang = anggota.every((a) => tanpaRuangan(a.mode));
+  if (label.length === 1) return { label: label[0], tanpaRuang };
+  return { label: `${label.length} ruang/mode berbeda`, tanpaRuang };
+}
+
+/** Daftar rombel di balik satu kartu gabungan. Klik rombel → panel detail. */
+function PanelGrup({
+  catalog,
+  kartu,
+  onClose,
+  onPilih,
+}: {
+  catalog: Catalog;
+  kartu: Kartu;
+  onClose: () => void;
+  onPilih: (id: string) => void;
+}) {
+  const e0 = kartu.anggota[0];
+  const pr = prodiById(catalog, e0.prodiId)!;
+  const mk = mkById(catalog, e0.mkId);
+  return (
+    <div
+      style={{
+        width: 296,
+        flexShrink: 0,
+        ...card,
+        padding: 18,
+        animation: "sjDrawer .18s ease",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          marginBottom: 14,
+        }}
+      >
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            padding: "4px 10px",
+            borderRadius: 999,
+            fontSize: 11,
+            fontWeight: 700,
+            background: pr.bg,
+            color: pr.color,
+          }}
+        >
+          {kartu.anggota.length} rombel serentak
+        </div>
+        <HoverBox
+          onClick={onClose}
+          style={{ cursor: "pointer", color: "#9AA69E", display: "flex" }}
+          hoverStyle={{ color: "#17251C" }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </HoverBox>
+      </div>
+      <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-.01em", marginBottom: 2 }}>
+        {mk?.nama}
+      </div>
+      <div style={{ fontSize: 12, color: "#6B776F", marginBottom: 4 }}>
+        {mk?.kode} · {mk?.sks} SKS
+      </div>
+      <div style={{ fontSize: 12.5, fontWeight: 700, color: "#3A463F", marginBottom: 14 }}>
+        {DAYS[e0.hari]}, {m2t(kartu.jamMulai)}–{m2t(kartu.jamSelesai)}
+      </div>
+      <div style={{ fontSize: 11.5, color: "#6B776F", marginBottom: 8 }}>
+        Klik rombel untuk melihat rincian, mengubah, atau menghapusnya.
+      </div>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 6,
+          maxHeight: 420,
+          overflowY: "auto",
+          paddingRight: 2,
+        }}
+      >
+        {kartu.anggota.map((a) => (
+          <HoverBox
+            key={a.id}
+            as="button"
+            onClick={() => onPilih(a.id)}
+            style={{
+              display: "block",
+              width: "100%",
+              textAlign: "left",
+              padding: "8px 10px",
+              background: "#fff",
+              borderWidth: 1,
+              borderStyle: "solid",
+              borderColor: "#E3E8E5",
+              borderRadius: 8,
+              cursor: "pointer",
+            }}
+            hoverStyle={{ borderColor: pr.color, background: pr.bg }}
+          >
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: "#17251C" }}>
+              {kelasById(catalog, a.kelasId)?.nama ?? "?"}
+            </div>
+            <div style={{ fontSize: 11.5, color: "#3A463F", marginTop: 1 }}>
+              {a.dosenIds.map((id) => dosenShort(catalog, id)).join(" / ") || "—"}
+            </div>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                marginTop: 1,
+                color: tanpaRuangan(a.mode) ? "#8A3FB8" : "#6B776F",
+              }}
+            >
+              {labelRuangan(catalog, a, "—")}
+            </div>
+          </HoverBox>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function DetailPanel({
   catalog,
   sel,
@@ -661,6 +932,7 @@ function DetailPanel({
   onClose,
   onEdit,
   onDelete,
+  kembali,
 }: {
   catalog: Catalog;
   sel: Jadwal;
@@ -669,6 +941,8 @@ function DetailPanel({
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Diisi bila entri ini dibuka dari daftar rombel sebuah kartu gabungan. */
+  kembali?: { label: string; onClick: () => void };
 }) {
   const pr = prodiById(catalog, sel.prodiId)!;
   const mk = mkById(catalog, sel.mkId);
@@ -698,6 +972,28 @@ function DetailPanel({
         animation: "sjDrawer .18s ease",
       }}
     >
+      {kembali && (
+        <HoverBox
+          as="button"
+          onClick={kembali.onClick}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            marginBottom: 12,
+            padding: 0,
+            background: "none",
+            border: "none",
+            fontSize: 12,
+            fontWeight: 700,
+            color: "#2A6B45",
+            cursor: "pointer",
+          }}
+          hoverStyle={{ color: "#17251C" }}
+        >
+          ← {kembali.label}
+        </HoverBox>
+      )}
       <div
         style={{
           display: "flex",
