@@ -13,6 +13,8 @@ import { Combobox, type ComboOption } from "./Combobox";
 import { HoverBox } from "./primitives";
 import { card, greenBtn } from "@/lib/ui";
 import { eksporRencanaExcel, eksporRencanaPdf, type CakupanRencana } from "@/lib/eksporRencana";
+import { validate } from "@/lib/validation";
+import { GantiPengampuBentrok } from "./GantiPengampuBentrok";
 
 // Perencanaan pengampu & tim teaching (matriks mata kuliah x kelas).
 //
@@ -31,6 +33,8 @@ interface Props {
   periodeNama: string;
   /** Nama & NIP Dekan untuk tanda tangan PDF. */
   pengaturanFakultas: PengaturanFakultas;
+  /** Dicatat pada override peringatan saat jadwal dipindah karena ganti pengampu. */
+  userId: string;
   onSimpan: (entry: JadwalRaw) => Promise<void>;
   onHapus: (id: string) => Promise<void>;
 }
@@ -220,6 +224,11 @@ export default function PerencanaanDosen(p: Props) {
     .filter((m) => !fMk || m.id === fMk)
     .filter((m) => !fDosen || barisTim(m).length > 0);
 
+  // Ganti pengampu yang bentrok dengan jam entri → wajib pindah slot dulu.
+  const [gantiBentrok, setGantiBentrok] = useState<{ entri: Jadwal; dosenBaru: string[] } | null>(
+    null
+  );
+
   async function klikSel(m: MataKuliah, timIds: string[], kelasId: string) {
     if (!bisaUbah || sibuk) return;
     const ada = entriSel(m.id, kelasId);
@@ -241,6 +250,30 @@ export default function PerencanaanDosen(p: Props) {
         setSibuk(false);
       }
       return;
+    }
+
+    // Entri sudah berjam dan pengampunya diganti: jadwal ikut berubah, jadi
+    // periksa dulu apakah pengampu baru bentrok pada jam itu. Bila ya,
+    // penggantian ditahan sampai slot baru dipilih (atau jamnya dilepas).
+    if (ada && sudahDijadwalkan(ada)) {
+      const v = validate(
+        catalog,
+        jadwal,
+        {
+          mataKuliahId: ada.mkId,
+          kelasId: ada.kelasId,
+          dosenIds: timIds,
+          mode: ada.mode,
+          ruanganId: ada.ruanganId ?? "",
+          hari: ada.hari,
+          jamMulai: ada.jamMulai,
+        },
+        ada.id
+      );
+      if (v.conflicts.length) {
+        setGantiBentrok({ entri: ada, dosenBaru: [...timIds] });
+        return;
+      }
     }
 
     setSibuk(true);
@@ -707,6 +740,17 @@ export default function PerencanaanDosen(p: Props) {
             }));
             setTambahUntukMk(null);
           }}
+        />
+      )}
+      {gantiBentrok && (
+        <GantiPengampuBentrok
+          catalog={catalog}
+          jadwal={jadwal}
+          entri={gantiBentrok.entri}
+          dosenBaru={gantiBentrok.dosenBaru}
+          userId={p.userId}
+          onSimpan={p.onSimpan}
+          onTutup={() => setGantiBentrok(null)}
         />
       )}
     </div>

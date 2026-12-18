@@ -488,6 +488,7 @@ export default function App() {
               readOnly={readOnlyPeriode}
               periodeNama={(data.shownPeriode ?? data.periodeAktif)?.nama ?? ""}
               pengaturanFakultas={data.pengaturanFakultas}
+              userId={userId}
               onSimpan={data.saveJadwal}
               onHapus={data.deleteJadwal}
             />

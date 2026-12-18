@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import type { FormDraft, JadwalRaw, Jadwal } from "@/lib/types";
-import { Catalog, mkById, tanpaRuangan } from "@/lib/catalog";
+import { Catalog, dosenById, dosenShort, mkById, sudahDijadwalkan, tanpaRuangan } from "@/lib/catalog";
 import { DAYS, MENIT_PER_SKS } from "@/lib/config";
 import { m2t, m2hhmm, hhmm2m } from "@/lib/time";
 import { validate } from "@/lib/validation";
@@ -17,6 +17,7 @@ import {
   mkOptionsFor,
   kelasOptionsFor,
   mkTerjadwalUntukKelas,
+  entriRencanaUntuk,
   type SemFilter,
 } from "@/lib/mkFilter";
 
@@ -38,6 +39,12 @@ const labelStyle: CSSProperties = {
   fontWeight: 700,
   color: "#3A463F",
   marginBottom: 6,
+};
+const hintStyle: CSSProperties = {
+  fontSize: 11.5,
+  color: "#6B776F",
+  marginTop: 6,
+  lineHeight: 1.45,
 };
 const selStyle: CSSProperties = {
   width: "100%",
@@ -74,7 +81,27 @@ export default function FormJadwal(p: Props) {
   };
 
   const mkSel = mkById(p.catalog, form.mataKuliahId);
-  const val = validate(p.catalog, p.jadwal, form, p.editId);
+
+  // ── Ikatan dengan Perencanaan Dosen ─────────────────────────────────
+  // Rencana dan jadwal adalah entri yang sama (rencana = entri tanpa jam).
+  // Bila pasangan mata kuliah + kelas sudah direncanakan, formulir ini
+  // MENGISI JAM entri itu — bukan membuat entri baru — dan dosennya
+  // mengikuti perencanaan. Mengganti pengampu dilakukan di Perencanaan
+  // Dosen, yang memeriksa bentrok jadwal yang sudah berjam.
+  const asal = p.editId ? p.jadwal.find((j) => j.id === p.editId) : undefined;
+  const rencana = p.editId
+    ? undefined
+    : entriRencanaUntuk(p.jadwal, form.mataKuliahId, form.kelasId);
+  const targetId = p.editId ?? rencana?.id ?? null;
+  const sumberDosen =
+    rencana ??
+    (asal && asal.mkId === form.mataKuliahId && asal.kelasId === form.kelasId
+      ? asal
+      : undefined);
+  const dosenTerkunci = sumberDosen?.dosenIds.length ? sumberDosen.dosenIds : null;
+  const formEff: FormDraft = dosenTerkunci ? { ...form, dosenIds: dosenTerkunci } : form;
+
+  const val = validate(p.catalog, p.jadwal, formEff, targetId);
   const hasWarning = val.warnings.length > 0;
   const valClean =
     val.complete && val.conflicts.length === 0 && val.warnings.length === 0;
@@ -86,13 +113,35 @@ export default function FormJadwal(p: Props) {
   const prodiOptions = prodiOptionsFor(p.catalog, p.isAdmin, p.myProdi);
   const semesterList = semesterListFor(p.catalog, filterProdiId);
   const sudahTerjadwal = mkTerjadwalUntukKelas(p.jadwal, form.kelasId, p.editId);
+  // Mata kuliah yang sudah direncanakan (punya dosen, belum berjam) untuk
+  // kelas terpilih: ditaruh paling atas, lengkap dengan nama pengampunya.
+  const rencanaKelas = new Map<string, Jadwal>();
+  if (form.kelasId)
+    for (const j of p.jadwal)
+      if (j.kelasId === form.kelasId && !sudahDijadwalkan(j) && j.dosenIds.length)
+        rencanaKelas.set(j.mkId, j);
   const mkOptions = mkOptionsFor(
     p.catalog,
     filterProdiId,
     filterSem,
     form.mataKuliahId,
     sudahTerjadwal
-  );
+  )
+    .map((o) => {
+      const r = rencanaKelas.get(o.value);
+      return r
+        ? {
+            ...o,
+            label: `${o.label} — rencana: ${r.dosenIds
+              .map((id) => dosenShort(p.catalog, id))
+              .join(" / ")}`,
+          }
+        : o;
+    })
+    .sort(
+      (a, b) => Number(rencanaKelas.has(b.value)) - Number(rencanaKelas.has(a.value))
+    );
+  const jmlRencana = mkOptions.filter((o) => rencanaKelas.has(o.value)).length;
   const kelasOptions = kelasOptionsFor(p.catalog, filterProdiId, filterSem, form.kelasId);
 
   // Data nonaktif disembunyikan, kecuali yang sedang terpilih (agar entri lama
@@ -121,6 +170,18 @@ export default function FormJadwal(p: Props) {
     });
   }
 
+  /**
+   * Pilih kelas → semester ikut kelas itu, supaya daftar mata kuliah hanya
+   * berisi mata kuliah semester kelas tersebut (bukan seluruh prodi).
+   */
+  function pilihKelas(v: string) {
+    const k = p.catalog.kelas.find((x) => x.id === v);
+    if (k && filterSem !== k.sem) {
+      setFilterSem(k.sem);
+      upd({ kelasId: v, ...(mkSel && mkSel.sem !== k.sem ? { mataKuliahId: "" } : {}) });
+    } else upd({ kelasId: v });
+  }
+
   function save() {
     if (blocked) return;
     const overrides = val.warnings.map((w) => ({
@@ -129,10 +190,10 @@ export default function FormJadwal(p: Props) {
       timestamp: Date.now(),
     }));
     const entry: JadwalRaw = {
-      id: p.editId || `j${Date.now()}`,
+      id: targetId || `j${Date.now()}`,
       mkId: form.mataKuliahId,
       kelasId: form.kelasId,
-      dosenIds: [...form.dosenIds],
+      dosenIds: [...formEff.dosenIds],
       mode: form.mode,
       ruanganId: tanpaRuangan(form.mode) ? null : form.ruanganId || null,
       hari: Number(form.hari),
@@ -184,8 +245,10 @@ export default function FormJadwal(p: Props) {
             <div style={{ fontSize: 16.5, fontWeight: 800, letterSpacing: "-.01em" }}>
               {p.editId ? "Edit Jadwal" : "Tambah Jadwal Baru"}
             </div>
-            <div style={{ fontSize: 12, color: "#6B776F" }}>
-              Validasi bentrok berjalan otomatis saat field lengkap.
+            <div style={{ fontSize: 12, color: rencana ? "#1B8A43" : "#6B776F", fontWeight: rencana ? 600 : 400 }}>
+              {rencana
+                ? "Mengisi jam untuk entri dari Perencanaan Dosen."
+                : "Validasi bentrok berjalan otomatis saat field lengkap."}
             </div>
           </div>
           <HoverBox
@@ -223,9 +286,26 @@ export default function FormJadwal(p: Props) {
 
             <div>
               <label style={labelStyle}>
+                Kelas / rombel{" "}
+                <span style={{ color: "#9AA69E", fontWeight: 500 }}>
+                  ({kelasOptions.length})
+                </span>
+              </label>
+              <Combobox
+                value={form.kelasId}
+                options={kelasOptions}
+                onChange={pilihKelas}
+                placeholder="— pilih kelas —"
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>
                 Mata kuliah{" "}
                 <span style={{ color: "#9AA69E", fontWeight: 500 }}>
-                  ({mkOptions.length} tersedia)
+                  {form.kelasId
+                    ? `(${jmlRencana} direncanakan · ${mkOptions.length} total)`
+                    : `(${mkOptions.length} tersedia)`}
                 </span>
               </label>
               <Combobox
@@ -234,52 +314,67 @@ export default function FormJadwal(p: Props) {
                 onChange={(v) => upd({ mataKuliahId: v })}
                 placeholder="— pilih mata kuliah —"
               />
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-              <div>
-                <label style={labelStyle}>
-                  Kelas / rombel{" "}
-                  <span style={{ color: "#9AA69E", fontWeight: 500 }}>
-                    ({kelasOptions.length})
-                  </span>
-                </label>
-                <Combobox
-                  value={form.kelasId}
-                  options={kelasOptions}
-                  onChange={(v) => upd({ kelasId: v })}
-                  placeholder="— pilih kelas —"
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>Hari</label>
-                <select
-                  value={form.hari}
-                  onChange={(e) => upd({ hari: Number(e.target.value) })}
-                  style={selStyle}
-                >
-                  {form.hari === 0 && <option value={0}>— belum dijadwalkan —</option>}
-                  {[1, 2, 3, 4, 5, 6].map((d) => (
-                    <option key={d} value={d}>
-                      {DAYS[d]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {!form.kelasId && (
+                <div style={hintStyle}>
+                  Pilih kelas dulu — mata kuliah yang sudah direncanakan untuk kelas itu
+                  muncul paling atas beserta dosennya.
+                </div>
+              )}
             </div>
 
             <div>
               <label style={labelStyle}>
                 Dosen{" "}
                 <span style={{ color: "#9AA69E", fontWeight: 500 }}>
-                  (klik “+ Tambah dosen” untuk team teaching)
+                  {dosenTerkunci
+                    ? "(dari Perencanaan Dosen)"
+                    : "(klik “+ Tambah dosen” untuk team teaching)"}
                 </span>
               </label>
-              <DosenPicker
-                dosen={dosenOptions}
-                selectedIds={form.dosenIds}
-                onChange={(ids) => upd({ dosenIds: ids })}
-              />
+              {dosenTerkunci ? (
+                <>
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      background: "#F1F4F2",
+                      border: "1px solid #DDE4DF",
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: "#17251C",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6B776F" strokeWidth="2.4" style={{ flexShrink: 0 }}>
+                      <rect x="5" y="11" width="14" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                    {dosenTerkunci.map((id) => dosenById(p.catalog, id)?.nama ?? id).join(" / ")}
+                  </div>
+                  <div style={hintStyle}>
+                    Pengampu mengikuti Perencanaan Dosen. Untuk menggantinya, ubah di menu
+                    Perencanaan Dosen (Kaprodi/Admin) — jadwal ini ikut berubah dan
+                    diperiksa bentroknya.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <DosenPicker
+                    dosen={dosenOptions}
+                    selectedIds={form.dosenIds}
+                    onChange={(ids) => upd({ dosenIds: ids })}
+                  />
+                  {form.kelasId && form.mataKuliahId && (
+                    <div style={hintStyle}>
+                      Mata kuliah ini belum direncanakan untuk kelas tersebut — pilih
+                      dosennya di sini; setelah disimpan ia otomatis tercatat di
+                      Perencanaan Dosen.
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -334,7 +429,22 @@ export default function FormJadwal(p: Props) {
               )}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+              <div>
+                <label style={labelStyle}>Hari</label>
+                <select
+                  value={form.hari}
+                  onChange={(e) => upd({ hari: Number(e.target.value) })}
+                  style={selStyle}
+                >
+                  {form.hari === 0 && <option value={0}>— belum dijadwalkan —</option>}
+                  {[1, 2, 3, 4, 5, 6].map((d) => (
+                    <option key={d} value={d}>
+                      {DAYS[d]}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label style={labelStyle}>Jam mulai</label>
                 <input
